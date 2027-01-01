@@ -1,0 +1,36 @@
+{
+  "name": "swiftclean",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SwiftClean — a modern, transparent Windows 10/11 cleaner, optimizer and system manager.",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "author": "MrZidez (https://github.com/MrZidez)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/MrZidez/SwiftClean"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "build:helper": "node scripts/build-helper.mjs",
+    "tauri": "tauri",
+    "app:dev": "tauri dev",
+    "app:build": "npm run build:helper && tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/node": "^26.6.12",
+    "svelte": "^5.64.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "~5.9",
+    "vite": "^8.4.6"
+  }
+}

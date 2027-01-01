@@ -1,0 +1,33 @@
+[package]
+name = "swiftclean-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Shared types, safety rules and Windows system operations for SwiftClean"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["clock"] }
+winreg = "0.56"
+sha2 = "0.11"
+hex = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dependencies.windows]
+version = "0.101"
+features = [
+  "Win32_Foundation",
+  "Win32_Globalization",
+  "Win32_System_Threading",
+  "Win32_System_SystemInformation",
+  "Win32_System_Power",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Com",
+  "Win32_Storage_FileSystem",
+  "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
+  "Win32_Security",
+]

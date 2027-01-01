@@ -1,0 +1,29 @@
+[package]
+name = "swiftclean"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "SwiftClean — a modern, transparent Windows 10/11 cleaner, optimizer and system manager"
+
+[lib]
+name = "swiftclean_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "swiftclean"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["clock"] }
+swiftclean-core = { path = "../crates/core" }
+window-vibrancy = "0.9"
+ureq = { version = "2.12", default-features = false, features = ["native-tls", "json", "proxy-from-env"] }
+native-tls = "0.2"

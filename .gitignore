@@ -1,0 +1,24 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+src-tauri/binaries/
+src-tauri/gen/
+*.old
+*.exe.old
+*.dll.old
+
+# Local logs and environment
+*.log
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local release artifacts
+release/
