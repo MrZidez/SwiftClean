@@ -116,6 +116,7 @@
   "common.about": "About",
   "common.notAvailable": "n/a",
   "common.copied": "Copied",
+  "common.selected": "Selected",
   "err.failed": "The operation failed.",
   "err.no_backend": "The SwiftClean backend is not available.",
   "err.elevation_cancelled": "The UAC prompt was cancelled or denied.",

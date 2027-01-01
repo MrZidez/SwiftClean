@@ -116,6 +116,7 @@
   "common.about": "Info",
   "common.notAvailable": "k. A.",
   "common.copied": "Kopiert",
+  "common.selected": "Ausgewählt",
   "err.failed": "Der Vorgang ist fehlgeschlagen.",
   "err.no_backend": "Das SwiftClean-Backend ist nicht verfügbar.",
   "err.elevation_cancelled": "Die UAC-Abfrage wurde abgebrochen oder abgelehnt.",

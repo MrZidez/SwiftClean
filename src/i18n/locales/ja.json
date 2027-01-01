@@ -116,6 +116,7 @@
   "common.about": "このアプリについて",
   "common.notAvailable": "該当なし",
   "common.copied": "コピーしました",
+  "common.selected": "選択済み",
   "err.failed": "操作に失敗しました。",
   "err.no_backend": "SwiftClean バックエンドは利用できません。",
   "err.elevation_cancelled": "UAC プロンプトがキャンセルまたは拒否されました。",

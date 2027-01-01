@@ -123,6 +123,7 @@
   "common.about": "关于",
   "common.notAvailable": "不适用",
   "common.copied": "已复制",
+  "common.selected": "已选择",
 
   "err.failed": "操作失败。",
   "err.no_backend": "SwiftClean 后端不可用。",

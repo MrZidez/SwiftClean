@@ -41,9 +41,15 @@ interface — and logs every command and system change in a live console you can
 
 ## Screenshots
 
-![SwiftClean dashboard](docs/screenshots/dashboard.png)
+All screenshots show the real application (interface language: Russian — every screen is also available in the other nine languages).
 
-*Dashboard — system overview, quick actions and the live activity log.*
+| Dashboard | Smart Cleaner |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Smart Cleaner](docs/screenshots/cleaner.png) |
+| **Disk Analyzer** | **Optimization Presets** |
+| ![Disk Analyzer](docs/screenshots/disk.png) | ![Optimization Presets](docs/screenshots/presets.png) |
+| **Startup Manager** | **Settings & Personalization** |
+| ![Startup Manager](docs/screenshots/startup.png) | ![Settings](docs/screenshots/settings.png) |
 
 ## Safety & transparency
 

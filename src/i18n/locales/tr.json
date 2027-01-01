@@ -116,6 +116,7 @@
   "common.about": "Hakkında",
   "common.notAvailable": "yok",
   "common.copied": "Kopyalandı",
+  "common.selected": "Seçili",
   "err.failed": "İşlem başarısız oldu.",
   "err.no_backend": "SwiftClean arka ucu kullanılamıyor.",
   "err.elevation_cancelled": "UAC istemi iptal edildi veya reddedildi.",

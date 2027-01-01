@@ -123,6 +123,7 @@
   "common.about": "À propos",
   "common.notAvailable": "n/d",
   "common.copied": "Copié",
+  "common.selected": "Sélectionné",
 
   "err.failed": "L'opération a échoué.",
   "err.no_backend": "Le backend SwiftClean n'est pas disponible.",

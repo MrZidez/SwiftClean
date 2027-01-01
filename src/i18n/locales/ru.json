@@ -116,6 +116,7 @@
   "common.about": "Подробнее",
   "common.notAvailable": "н/д",
   "common.copied": "Скопировано",
+  "common.selected": "Выбрано",
   "err.failed": "Операция не выполнена.",
   "err.no_backend": "Внутренний компонент SwiftClean недоступен.",
   "err.elevation_cancelled": "Запрос UAC отменён или отклонён.",
