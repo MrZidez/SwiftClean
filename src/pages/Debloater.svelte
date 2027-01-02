@@ -51,20 +51,20 @@
     if (res) telemetry = res;
   }
 
-  function loadAll() {
-    void loadApps();
-    void loadTelemetry();
+  async function loadAll() {
+    await loadApps();
+    await loadTelemetry();
   }
 
   onMount(() => {
-    loadAll();
+    void loadAll();
   });
 
   $effect(() => {
     const active = helperStore.active;
     if (active !== lastHelper) {
       lastHelper = active;
-      if (!helperStore.starting) loadAll();
+      if (!helperStore.starting) void loadAll();
     }
   });
 
@@ -258,7 +258,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each filtered as app (app.name)}
+              {#each filtered as app (`${app.name}|${app.fullName}`)}
                 {const isSel = $derived(selected.has(app.name))}
                 {const prot = $derived(app.cls === 'protected')}
                 <tr class="{isSel ? 'selected' : ''} {prot ? 'protected-row' : ''}">

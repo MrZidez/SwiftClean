@@ -44,9 +44,13 @@ $pts = @(Get-ComputerRestorePoint | ForEach-Object {
   }
 })
 $prot = $null
+$disabled = $false
 try {
-  $sr = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -Name RPSessionInterval -ErrorAction SilentlyContinue
-  if ($sr) { $prot = $sr.RPSessionInterval }
+  $sr = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' -ErrorAction SilentlyContinue
+  if ($sr) {
+    if ($null -ne $sr.PSObject.Properties['RPSessionInterval']) { $prot = $sr.RPSessionInterval }
+    if ($null -ne $sr.PSObject.Properties['DisableSR']) { $disabled = ([int]$sr.DisableSR -ne 0) }
+  }
 } catch {}
 if ($null -eq $prot) {
   try {
@@ -54,7 +58,15 @@ if ($null -eq $prot) {
     if ($cfg) { $prot = $cfg.RPSessionInterval }
   } catch {}
 }
-$enabled = ($null -ne $prot -and [int]$prot -eq 1)
+try {
+  $pol = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore' -ErrorAction SilentlyContinue
+  if ($pol) {
+    foreach ($n in @('DisableSR', 'DisableConfig')) {
+      if ($null -ne $pol.PSObject.Properties[$n] -and [int]$pol.$n -ne 0) { $disabled = $true }
+    }
+  }
+} catch {}
+$enabled = ($null -ne $prot -and [int]$prot -eq 1 -and -not $disabled)
 [pscustomobject]@{ protectionEnabled = [bool]$enabled; points = $pts } | ConvertTo-Json -Depth 6 -Compress
 "#
 }
@@ -94,8 +106,81 @@ pub fn enable(log: &mut Logger) -> AppResult<RestoreData> {
     if drive.len() != 3 || !drive.ends_with(":\\") {
         return Err(AppError::new("err.invalid_path", "Unexpected system drive"));
     }
-    let script = format!("Enable-ComputerRestore -Drive '{}'", drive);
-    let out = run_ps(log, &script)?;
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+$drive = $env:SC_SYS_DRIVE
+$cfgKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+$polKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\SystemRestore'
+
+foreach ($svcName in @('VSS', 'SDRSVC')) {
+  $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
+  if ($null -ne $svc) {
+    if ($svc.StartType -eq 'Disabled') {
+      Set-Service -Name $svcName -StartupType Manual
+      Write-Output ('SERVICE_MANUAL:' + $svcName)
+    }
+    if ($svc.Status -ne 'Running') {
+      try { Start-Service -Name $svcName -ErrorAction Stop } catch { }
+    }
+  }
+}
+
+if (Test-Path -LiteralPath $polKey) {
+  foreach ($name in @('DisableSR', 'DisableConfig')) {
+    $p = Get-ItemProperty -LiteralPath $polKey -Name $name -ErrorAction SilentlyContinue
+    if ($null -ne $p) {
+      Remove-ItemProperty -LiteralPath $polKey -Name $name -ErrorAction SilentlyContinue
+      Write-Output ('POLICY_CLEARED:' + $name)
+    }
+  }
+}
+if (Test-Path -LiteralPath $cfgKey) {
+  $sr = Get-ItemProperty -LiteralPath $cfgKey -Name DisableSR -ErrorAction SilentlyContinue
+  if ($null -ne $sr -and [int]$sr.DisableSR -ne 0) {
+    Set-ItemProperty -LiteralPath $cfgKey -Name DisableSR -Value 0 -Type DWord -ErrorAction Stop
+    Write-Output 'CFG_DISABLESR_CLEARED'
+  }
+}
+
+$cmdletError = $null
+try {
+  Enable-ComputerRestore -Drive $drive -ErrorAction Stop
+  Write-Output 'ENABLE_CMDLET_OK'
+} catch {
+  $cmdletError = $_.Exception.Message
+  Write-Output ('ENABLE_CMDLET_ERR:' + $cmdletError)
+  try {
+    $res = Invoke-CimMethod -Namespace 'root/default' -ClassName 'SystemRestoreConfig' -MethodName 'Enable' -Arguments @{ Drive = $drive; WaitTillEnabled = $true } -ErrorAction Stop
+    $code = 0
+    if ($null -ne $res -and $null -ne $res.ReturnValue) { $code = [int]$res.ReturnValue }
+    Write-Output ('ENABLE_WMI_CODE:' + $code)
+    if ($code -ne 0) { throw ('SystemRestoreConfig.Enable returned ' + $code) }
+  } catch {
+    throw ('Enable-ComputerRestore failed: ' + $cmdletError + '; WMI fallback: ' + $_.Exception.Message)
+  }
+}
+
+try {
+  $cfg = Get-ItemProperty -LiteralPath $cfgKey -Name RPSessionInterval -ErrorAction SilentlyContinue
+  if ($null -eq $cfg -or [int]$cfg.RPSessionInterval -ne 1) {
+    if (-not (Test-Path -LiteralPath $cfgKey)) { New-Item -Path $cfgKey -Force | Out-Null }
+    Set-ItemProperty -LiteralPath $cfgKey -Name RPSessionInterval -Value 1 -Type DWord -ErrorAction Stop
+    Write-Output 'RPSESSION_SET'
+  }
+} catch {
+  throw ('Could not persist System Restore session interval: ' + $_.Exception.Message)
+}
+"#;
+    let out = run_ps_env(log, script, &[("SC_SYS_DRIVE", drive.as_str())])?;
+    for line in out.stdout.lines() {
+        if let Some(name) = line.trim().strip_prefix("POLICY_CLEARED:") {
+            log.warn("log.restore.protection", format!("Removed blocking System Restore policy value {} while enabling protection", name));
+        } else if line.trim() == "CFG_DISABLESR_CLEARED" {
+            log.warn("log.restore.protection", "Cleared the System Restore DisableSR value while enabling protection");
+        } else if let Some(rest) = line.trim().strip_prefix("SERVICE_MANUAL:") {
+            log.info("log.restore.protection", format!("Switched service {} to manual startup so System Restore can run", rest));
+        }
+    }
     if !out.ok {
         return Err(AppError::new("err.command_failed", "Could not enable System Protection").detail(out.combined()));
     }

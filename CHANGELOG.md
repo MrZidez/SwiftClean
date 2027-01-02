@@ -2,6 +2,23 @@
 
 All notable changes to SwiftClean are documented in this file.
 
+## [0.2.3] - 2027-01-02
+
+### Fixed
+
+- **Debloater loading**: the Appx package list is now deduplicated by package name (keeping the
+  newest version). Packages installed for multiple users/versions no longer produce duplicate
+  keys in the Svelte table, which could abort the render and leave the page stuck on
+  "Reading installed packages…". The table key also includes the package full name as a guard.
+- **Privileged operations**: frontend helper calls are now serialized through a queue so pages
+  that load two things at once (Debloater apps + telemetry) no longer collide with
+  `err.helper_busy`; Debloater also loads telemetry after the package list.
+- **Restore Points**: enabling System Protection now starts the VSS/SDRSVC services, clears
+  blocking `DisableSR`/`DisableConfig` values, persists `RPSessionInterval = 1`, and falls back
+  to the `SystemRestoreConfig.Enable` WMI method if `Enable-ComputerRestore` fails. Protection
+  status now also treats policy/registry `DisableSR` as disabled.
+- **Restore Points UI**: loading state is always reset, even if the helper request fails.
+
 ## [0.2.2] - 2027-01-02
 
 ### Fixed

@@ -14,6 +14,7 @@ const HELPER_ERROR_CODES = new Set([
 class HelperStore {
   active = $state(false);
   starting = $state(false);
+  private queue: Promise<void> = Promise.resolve();
 
   async refresh(): Promise<void> {
     try {
@@ -51,8 +52,15 @@ class HelperStore {
     toastStore.info(i18n.t('toast.helperStopped'));
   }
 
-  /** Run a privileged operation; marks the session as inactive if the helper went away. */
+  /** Run a privileged operation; marks the session as inactive if the helper went away.
+   *  Operations are serialized because the helper accepts one request at a time. */
   async run<T>(fn: () => Promise<T>): Promise<T> {
+    const previous = this.queue;
+    let release!: () => void;
+    this.queue = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await previous;
     try {
       const result = await fn();
       if (!this.active) this.active = true;
@@ -64,6 +72,8 @@ class HelperStore {
         this.starting = false;
       }
       throw err;
+    } finally {
+      release();
     }
   }
 

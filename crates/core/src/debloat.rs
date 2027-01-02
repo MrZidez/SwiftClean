@@ -123,6 +123,26 @@ struct PsApp {
     non_removable: bool,
 }
 
+fn version_key(v: &str) -> Vec<u32> {
+    v.split(['.', '-', '+'])
+        .map(|p| p.chars().take_while(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().unwrap_or(0))
+        .collect()
+}
+
+fn newer_version(a: &str, b: &str) -> bool {
+    let ka = version_key(a);
+    let kb = version_key(b);
+    let len = ka.len().max(kb.len());
+    for i in 0..len {
+        let x = ka.get(i).copied().unwrap_or(0);
+        let y = kb.get(i).copied().unwrap_or(0);
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
 pub fn list_apps(log: &mut Logger) -> AppResult<UwpList> {
     let script = r#"
 $ErrorActionPreference = 'Stop'
@@ -145,23 +165,27 @@ ConvertTo-Json -InputObject $apps -Depth 4 -Compress
     }
     let json = parse_ps_json(&out.stdout).unwrap_or(serde_json::Value::Array(vec![]));
     let parsed: Vec<PsApp> = serde_json::from_value(json).unwrap_or_default();
-    let mut apps: Vec<UwpApp> = parsed
-        .into_iter()
-        .filter(|a| !a.name.is_empty())
-        .map(|a| {
-            let cls = classify_app(&a.name, a.is_framework, a.non_removable).to_string();
-            UwpApp {
-                name: a.name,
-                full_name: a.full_name,
-                family_name: a.family_name,
-                publisher: a.publisher,
-                version: a.version,
-                is_framework: a.is_framework,
-                non_removable: a.non_removable,
-                cls,
+    let mut by_name: std::collections::BTreeMap<String, UwpApp> = std::collections::BTreeMap::new();
+    for a in parsed.into_iter().filter(|a| !a.name.is_empty()) {
+        let cls = classify_app(&a.name, a.is_framework, a.non_removable).to_string();
+        let app = UwpApp {
+            name: a.name,
+            full_name: a.full_name,
+            family_name: a.family_name,
+            publisher: a.publisher,
+            version: a.version,
+            is_framework: a.is_framework,
+            non_removable: a.non_removable,
+            cls,
+        };
+        match by_name.get(&app.name) {
+            Some(existing) if !newer_version(&app.version, &existing.version) => {}
+            _ => {
+                by_name.insert(app.name.clone(), app);
             }
-        })
-        .collect();
+        }
+    }
+    let mut apps: Vec<UwpApp> = by_name.into_values().collect();
     apps.sort_by(|a, b| a.cls.cmp(&b.cls).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
     log.info("log.debloat.listed", format!("Listed {} Appx packages", apps.len()));
     Ok(UwpList { apps })

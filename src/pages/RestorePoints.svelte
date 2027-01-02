@@ -27,9 +27,12 @@
       return;
     }
     loading = true;
-    const res = await helperStore.runPrivileged(() => priv.restoreList());
-    if (res) data = res;
-    loading = false;
+    try {
+      const res = await helperStore.runPrivileged(() => priv.restoreList());
+      if (res) data = res;
+    } finally {
+      loading = false;
+    }
   }
 
   onMount(() => {
