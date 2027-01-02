@@ -99,7 +99,7 @@ The portable archive contains `swiftclean.exe` and `swiftclean-helper.exe`; keep
 folder. Verify downloads with:
 
 ```powershell
-Get-FileHash .\SwiftClean_0.2.0_x64-portable.zip -Algorithm SHA256
+Get-FileHash .\SwiftClean_0.2.1_x64-portable.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 

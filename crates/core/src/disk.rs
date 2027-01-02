@@ -360,6 +360,14 @@ pub fn delete_safe(paths_in: &[String], log: &mut Logger) -> AppResult<DiskDelet
             continue;
         }
         let Ok(meta) = fs::symlink_metadata(&norm) else {
+            // A previously deleted parent in the same request already removed it.
+            let already_gone = result
+                .removed
+                .iter()
+                .any(|r| key.starts_with(&format!("{}\\", r.to_lowercase().trim_end_matches('\\'))));
+            if already_gone {
+                continue;
+            }
             result.failed.push(format!("{}: item no longer exists", norm_str));
             continue;
         };

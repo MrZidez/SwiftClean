@@ -351,7 +351,9 @@ fn delete_contents(dir: &Path, kind: RootKind, keep_root: bool, stats: &mut Dele
             continue;
         };
         if crate::util::is_reparse_point(&meta) {
-            // Never traverse or delete through a junction/symlink.
+            // Never traverse or delete through a junction/symlink; the folder
+            // cannot be considered empty, so keep it in place.
+            all_removed = false;
             continue;
         }
         if meta.is_file() {

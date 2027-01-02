@@ -239,8 +239,8 @@
 
     <section class="cats">
       {#each scan.categories as cat (cat.id)}
-        {@const usable = canUse(cat)}
-        {@const checked = selected.has(cat.id) && usable}
+        {const usable = $derived(canUse(cat))}
+        {const checked = $derived(selected.has(cat.id) && usable)}
         <div class="card cat {checked ? 'checked' : ''} {!usable || cat.sizeBytes === 0 ? 'disabled' : ''} {expanded.has(cat.id) ? 'expanded' : ''}">
           <div class="cat-row">
             <button

@@ -196,7 +196,7 @@
       </div>
       <div class="disks">
         {#each overview.disks as d (d.mount)}
-          {@const pct = diskPct(d.totalBytes, d.freeBytes)}
+          {const pct = $derived(diskPct(d.totalBytes, d.freeBytes))}
           <div class="disk">
             <div class="disk-top">
               <div class="disk-name">

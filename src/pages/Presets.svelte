@@ -156,7 +156,7 @@
 
   <div class="preset-grid">
     {#each PRESETS as p (p.id)}
-      {@const activeBackup = activeBackupFor(p.id)}
+      {const activeBackup = $derived(activeBackupFor(p.id))}
       <section class="card preset tone-{p.tone} {activeBackup !== null ? 'applied' : ''}">
         <div class="preset-top">
           <span class="p-icon"><Icon name={p.icon} size={22} /></span>
@@ -192,7 +192,7 @@
   </div>
 
   {#if lastResult}
-    {@const okCount = lastResult.results.filter((r) => r.ok).length}
+    {const okCount = $derived(lastResult.results.filter((r) => r.ok).length)}
     <section class="card result-card {okCount < lastResult.results.length ? 'has-warn' : ''}">
       <div class="card-head">
         <div>

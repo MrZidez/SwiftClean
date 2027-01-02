@@ -286,7 +286,7 @@
           {:else}
             <div class="leftovers">
               {#each shownLeftovers as c (c.path)}
-                {@const on = leftoverSel.has(c.path)}
+                {const on = $derived(leftoverSel.has(c.path))}
                 <div class="lo-row {on ? 'on' : ''}">
                   <button type="button" class="check sm {on ? 'on' : ''}" role="checkbox" aria-checked={on} aria-label={c.path} onclick={() => toggleLeftover(c.path)}>
                     {#if on}<Icon name="check" size={12} stroke={2.6} />{/if}

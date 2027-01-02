@@ -2,6 +2,34 @@
 
 All notable changes to SwiftClean are documented in this file.
 
+## [0.2.1] - 2027-01-02
+
+### Fixed
+
+- **Power plans**: the active-plan parser no longer panics on localized `powercfg /list`
+  output (GUID scanning is now byte-safe), and restoring a saved core-parking value of `0`
+  works again while manual input stays limited to `1..=100`.
+- **Debloater telemetry**: a successful restore now removes `telemetry-backup.json`, so the
+  next disable takes a fresh snapshot instead of reusing stale pre-restore values.
+- **Startup Manager**: failed delay creation rolls back only items that were disabled in the
+  same request (previously it could re-enable items the user had already disabled); XML and
+  write errors during delay creation also roll back now. Pending delay records are persisted
+  before enable/restore steps so failures cannot leave dangling state.
+- **Startup Manager**: missing `.exe`/`.lnk`/`.bat` targets are detected again instead of
+  always reporting as present.
+- **Cleaner**: reparse points inside cleaning roots stop the folder from being reported as
+  fully removed.
+- **Disk Analyzer**: children already deleted together with a selected parent are no longer
+  reported as failed.
+- **Update dialog**: the update modal footer (install/view/dismiss buttons) is kept outside
+  conditional branches so it always renders; the About page shows the real app version.
+- **Frontend**: replaced deprecated `{@const}` tags with `$derived` declaration tags — the
+  project now type-checks with zero warnings.
+
+### Added
+
+- Unit tests for localized power-plan GUID parsing, byte-level GUID validation and missing startup-target detection (24 tests total).
+
 ## [0.2.0] - 2027-01-02
 
 ### Fixed

@@ -39,15 +39,41 @@ pub fn remove_core_state() {
     let _ = fs::remove_file(core_state_path());
 }
 
+fn is_guid_bytes(b: &[u8]) -> bool {
+    if b.len() != 36 {
+        return false;
+    }
+    for (i, c) in b.iter().enumerate() {
+        match i {
+            8 | 13 | 18 | 23 => {
+                if *c != b'-' {
+                    return false;
+                }
+            }
+            _ => {
+                if !c.is_ascii_hexdigit() {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 fn first_guid(line: &str) -> Option<String> {
     let b = line.as_bytes();
     if b.len() < 36 {
         return None;
     }
+    // Work on raw bytes so non-ASCII characters (localized scheme names) can
+    // never cause a slice on a non-char boundary.
     for i in 0..=b.len() - 36 {
-        let cand = &line[i..i + 36];
-        if is_valid_guid(cand) {
-            return Some(cand.to_string());
+        let cand = &b[i..i + 36];
+        if is_guid_bytes(cand) {
+            let s = std::str::from_utf8(cand).ok()?;
+            if is_valid_guid(s) {
+                return Some(s.to_string());
+            }
         }
     }
     None
@@ -106,8 +132,9 @@ pub fn apply_core_values(scheme: Option<&str>, ac: Option<u32>, dc: Option<u32>,
     let target = scheme.unwrap_or("SCHEME_CURRENT");
     let mut changed = false;
     if let Some(v) = ac {
-        if v == 0 || v > 100 {
-            return Err(AppError::new("err.invalid_request", "Core parking value must be between 1 and 100"));
+        // 0 is a valid stored original value and must round-trip on restore.
+        if v > 100 {
+            return Err(AppError::new("err.invalid_request", "Core parking value must be between 0 and 100"));
         }
         let val = v.to_string();
         let out = crate::util::run_cmd(log, "powercfg.exe", &["/setacvalueindex", target, "SUB_PROCESSOR", "CPMINCORES", &val])?;
@@ -117,8 +144,8 @@ pub fn apply_core_values(scheme: Option<&str>, ac: Option<u32>, dc: Option<u32>,
         changed = true;
     }
     if let Some(v) = dc {
-        if v == 0 || v > 100 {
-            return Err(AppError::new("err.invalid_request", "Core parking value must be between 1 and 100"));
+        if v > 100 {
+            return Err(AppError::new("err.invalid_request", "Core parking value must be between 0 and 100"));
         }
         let val = v.to_string();
         let out = crate::util::run_cmd(log, "powercfg.exe", &["/setdcvalueindex", target, "SUB_PROCESSOR", "CPMINCORES", &val])?;
@@ -140,6 +167,9 @@ pub fn apply_core_values(scheme: Option<&str>, ac: Option<u32>, dc: Option<u32>,
 pub fn set_core_parking(ac: Option<u32>, dc: Option<u32>, log: &mut Logger) -> AppResult<CoreParkingInfo> {
     if ac.is_none() && dc.is_none() {
         return Err(AppError::new("err.invalid_request", "No core parking values supplied"));
+    }
+    if ac.is_some_and(|v| v == 0 || v > 100) || dc.is_some_and(|v| v == 0 || v > 100) {
+        return Err(AppError::new("err.invalid_request", "Core parking value must be between 1 and 100"));
     }
     if read_core_state().is_none() {
         let active = active_scheme(log)?;
@@ -202,6 +232,27 @@ pub fn set_scheme(guid: &str, log: &mut Logger) -> AppResult<SetSchemeResult> {
     log.success("log.power.scheme", format!("Activated power plan {}", g));
     let active = active_scheme(log).unwrap_or(g);
     Ok(SetSchemeResult { active_guid: active })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_guid_from_localized_lines_without_panicking() {
+        let line = "GUID схемы электропитания: 381b4222-f694-41f0-9685-ff5bb260df2e  (Сбалансированная) *";
+        assert_eq!(first_guid(line).as_deref(), Some("381b4222-f694-41f0-9685-ff5bb260df2e"));
+        assert!(first_guid("电源方案 GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (高性能)").is_some());
+        assert!(first_guid("no guid here").is_none());
+        assert!(first_guid("ééééééééééééééééééééééééééééééééééééé").is_none());
+    }
+
+    #[test]
+    fn guid_byte_validator_rejects_bad_input() {
+        assert!(is_guid_bytes(b"381b4222-f694-41f0-9685-ff5bb260df2e"));
+        assert!(!is_guid_bytes(b"381b4222_f694-41f0-9685-ff5bb260df2e"));
+        assert!(!is_guid_bytes(b"short"));
+    }
 }
 
 pub fn overview(log: &mut Logger) -> PowerOverview {

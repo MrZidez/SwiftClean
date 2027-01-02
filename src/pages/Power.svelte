@@ -178,7 +178,7 @@
           <span class="chip"><Icon name="cpu" size={13} />{i18n.t('power.cores', { p: ov.coresPhysical, l: ov.coresLogical })}</span>
           <span class="chip"><Icon name="memory" size={13} />{formatBytes(ov.ramTotalBytes)}</span>
           {#if ov.activeScheme}
-            {@const active = ov.schemes.find((s) => s.guid === ov?.activeScheme)}
+            {const active = $derived(ov.schemes.find((s) => s.guid === ov?.activeScheme))}
             {#if active}
               <span class="chip accent"><Icon name="bolt" size={13} />{active.name}</span>
             {/if}
@@ -228,8 +228,8 @@
         </div>
         <div class="schemes">
           {#each ov.schemes as s (s.guid)}
-            {@const isActive = s.guid === ov?.activeScheme}
-            {@const isSuggested = s.guid === suggestedGuid}
+            {const isActive = $derived(s.guid === ov?.activeScheme)}
+            {const isSuggested = $derived(s.guid === suggestedGuid)}
             <div class="scheme {isActive ? 'active' : ''}">
               <button
                 type="button"

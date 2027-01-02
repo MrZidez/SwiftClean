@@ -325,8 +325,8 @@
             </thead>
             <tbody>
               {#each rows as e (e.path)}
-                {@const isSel = selected.has(e.path)}
-                {@const isSafe = e.cls === 'safe'}
+                {const isSel = $derived(selected.has(e.path))}
+                {const isSafe = $derived(e.cls === 'safe')}
                 <tr class="{isSel ? 'selected' : ''} {isSafe ? 'safe-row' : ''}">
                   <td>
                     {#if isSafe}

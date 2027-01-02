@@ -405,6 +405,7 @@ pub fn telemetry_apply(disable: bool, log: &mut Logger) -> AppResult<TelemetryAp
     }
 
     let mut results = Vec::new();
+    let mut all_ok = true;
     for d in &defs {
         let outcome: AppResult<()> = (|| {
             if disable {
@@ -442,10 +443,16 @@ pub fn telemetry_apply(disable: bool, log: &mut Logger) -> AppResult<TelemetryAp
         match outcome {
             Ok(()) => results.push(PresetTweakResult { tweak_id: d.id.to_string(), ok: true, detail: None }),
             Err(e) => {
+                all_ok = false;
                 log.warn("log.debloat.tg_failed", format!("Telemetry tweak {} failed: {}", d.id, e));
                 results.push(PresetTweakResult { tweak_id: d.id.to_string(), ok: false, detail: Some(e.to_string()) });
             }
         }
+    }
+    // A completed restore consumes the snapshot so the next disable takes a
+    // fresh backup instead of reusing stale pre-restore values.
+    if !disable && backup.is_some() && all_ok {
+        let _ = fs::remove_file(backup_file_path());
     }
     if disable {
         log.success("log.debloat.telemetry_applied", "Telemetry reduction profile applied".to_string());

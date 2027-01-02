@@ -227,18 +227,6 @@
       {#if updaterStore.error}
         <div class="notice danger"><Icon name="alert" size={15} /><span>{updaterStore.error}</span></div>
       {/if}
-      {#snippet footer()}
-        {#if updaterStore.info?.releaseUrl}
-          <button type="button" class="btn ghost" onclick={() => void api.openExternal(updaterStore.info?.releaseUrl ?? '').catch(() => undefined)}>
-            <Icon name="external" size={14} />{i18n.t('updates.viewRelease')}
-          </button>
-        {/if}
-        <span class="grow"></span>
-        <button type="button" class="btn" onclick={() => { updaterStore.dismissed = true; updateOpen = false; }}>{i18n.t('updates.dismiss')}</button>
-        <button type="button" class="btn primary" onclick={() => void updaterStore.install()} disabled={!updaterStore.info?.portableUrl || !updaterStore.info?.hasUpdate}>
-          <Icon name="download" size={15} />{i18n.t('updates.install')}
-        </button>
-      {/snippet}
     {:else}
       <div class="upd-check">
         {#if updaterStore.checking}
@@ -257,14 +245,30 @@
           <p class="muted">{i18n.t('settings.updatesDesc')}</p>
         {/if}
       </div>
-      {#snippet footer()}
+    {/if}
+    {#snippet footer()}
+      {#if updaterStore.installing}
+        <span class="muted upd-foot-note">{i18n.t('updates.applying')}</span>
+      {:else if updaterStore.info?.hasUpdate}
+        {#if updaterStore.info.releaseUrl}
+          <button type="button" class="btn ghost" onclick={() => void api.openExternal(updaterStore.info?.releaseUrl ?? '').catch(() => undefined)}>
+            <Icon name="external" size={14} />{i18n.t('updates.viewRelease')}
+          </button>
+        {/if}
+        <span class="grow"></span>
+        <button type="button" class="btn" onclick={() => { updaterStore.dismissed = true; updateOpen = false; }}>{i18n.t('updates.dismiss')}</button>
+        <button type="button" class="btn primary" onclick={() => void updaterStore.install()} disabled={!updaterStore.info?.portableUrl}>
+          <Icon name="download" size={15} />{i18n.t('updates.install')}
+        </button>
+      {:else}
         <button type="button" class="btn ghost" onclick={() => (updateOpen = false)}>{i18n.t('common.close')}</button>
+        <span class="grow"></span>
         <button type="button" class="btn primary" onclick={() => void updaterStore.check(false)} disabled={updaterStore.checking}>
           {#if updaterStore.checking}<span class="spinner"></span>{:else}<Icon name="refresh" size={15} />{/if}
           {i18n.t('updates.checkNow')}
         </button>
-      {/snippet}
-    {/if}
+      {/if}
+    {/snippet}
   </Modal>
 {/if}
 
@@ -291,6 +295,12 @@
     font-size: 20px;
     font-weight: 650;
     letter-spacing: -0.02em;
+  }
+
+  .upd-foot-note {
+    font-size: 12.5px;
+    margin-right: auto;
+    align-self: center;
   }
 
   .upd-meta {

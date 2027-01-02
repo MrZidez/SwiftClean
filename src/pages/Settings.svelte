@@ -115,7 +115,7 @@
 
     <div class="themes">
       {#each THEME_IDS as id (id)}
-        {@const t = THEMES[id]}
+        {const t = $derived(THEMES[id])}
         <button type="button" class="theme-card {s.theme === id ? 'active' : ''}" onclick={() => pickTheme(id)} aria-pressed={s.theme === id}>
           <span class="theme-preview" style="background: {PREVIEW_BG[id]}">
             <span class="tp-side" style="background: rgba(10, 10, 18, {t.dark ? 0.55 : 0.75}); border-radius: {Math.min(8, t.radius * 0.4)}px"></span>
@@ -405,7 +405,7 @@
     <div class="about-top">
       <img class="about-logo" src={logoUrl} alt="SwiftClean" draggable="false" />
       <div class="grow">
-        <h2 class="about-name">SwiftClean <span class="about-ver">v{appInfo?.version ?? '0.1.0'}</span></h2>
+        <h2 class="about-name">SwiftClean <span class="about-ver">v{appInfo?.version ?? updaterStore.info?.currentVersion ?? '—'}</span></h2>
         <p class="about-desc">{i18n.t('settings.aboutDesc')}</p>
         <div class="badges-row">
           <span class="badge accent">GPL-3.0-or-later</span>

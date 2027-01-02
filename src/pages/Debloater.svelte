@@ -259,8 +259,8 @@
             </thead>
             <tbody>
               {#each filtered as app (app.name)}
-                {@const isSel = selected.has(app.name)}
-                {@const prot = app.cls === 'protected'}
+                {const isSel = $derived(selected.has(app.name))}
+                {const prot = $derived(app.cls === 'protected')}
                 <tr class="{isSel ? 'selected' : ''} {prot ? 'protected-row' : ''}">
                   <td>
                     {#if prot}

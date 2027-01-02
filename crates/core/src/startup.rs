@@ -206,8 +206,14 @@ fn missing_target(command: &str) -> bool {
     if p.exists() {
         return false;
     }
-    // Commands like "C:\Program Files\App\launcher.exe" --flag where only the exe is quoted.
-    false
+    // Unquoted paths with spaces are split at the first space ("C:\Program"),
+    // so only report a missing executable when the parsed token looks complete.
+    if e.contains('%') || !e.contains('.') {
+        return false;
+    }
+    const EXE_EXTS: &[&str] = &[".exe", ".com", ".bat", ".cmd", ".lnk", ".url", ".ps1", ".vbs"];
+    let lower_e = e.to_lowercase();
+    EXE_EXTS.iter().any(|ext| lower_e.ends_with(ext))
 }
 
 fn push_run_entries(out: &mut Vec<LiveEntry>, hive: &str, root: winreg::HKEY, view: View) {
@@ -793,6 +799,9 @@ pub fn toggle(item_id: &str, enabled: bool, log: &mut Logger) -> AppResult<Start
         if let Some(d) = state.delayed.iter().find(|d| d.id == item_id).cloned() {
             delete_delay_task(&d, log)?;
             state.delayed.retain(|x| x.id != item_id);
+            // Persist the removed delay before touching the original entry so a
+            // failed restore never leaves a dangling delay record on disk.
+            save_state(&state)?;
         }
         enable_record(&rec, log)?;
         state.disabled.retain(|r| r.id != item_id);
@@ -829,6 +838,7 @@ pub fn delay(item_id: &str, seconds: u32, log: &mut Logger) -> AppResult<Startup
     let mut state = load_state();
     let live = scan_live(log);
     let existing_rec = state.disabled.iter().find(|r| r.id == item_id).cloned();
+    let mut newly_disabled = false;
     let rec = if let Some(rec) = existing_rec {
         // Already disabled: only allow when it is a run/folder item and no delay exists.
         if !matches!(rec.kind.as_str(), "run" | "startupFolder") {
@@ -848,21 +858,34 @@ pub fn delay(item_id: &str, seconds: u32, log: &mut Logger) -> AppResult<Startup
         let rec = disable_live(&entry, log)?;
         state.disabled.push(rec.clone());
         save_state(&state)?;
+        newly_disabled = true;
         rec
+    };
+
+    // Undo a disable we just made; an item the user had already disabled stays disabled.
+    let mut rollback = |rec: &DisabledRecord, state: &mut StartupState, log: &mut Logger| {
+        if newly_disabled {
+            if let Err(e) = enable_record(rec, log) {
+                log.warn("log.startup.rollback_failed", e.to_string());
+            }
+            state.disabled.retain(|r| r.id != item_id);
+            let _ = save_state(state);
+        }
     };
 
     // Create the per-user delayed scheduled task.
     let user = current_user();
     if user.is_empty() {
-        // Roll back the disable if the user could not be determined.
-        if let Err(e) = enable_record(&rec, log) {
-            log.warn("log.startup.rollback_failed", e.to_string());
-        }
-        state.disabled.retain(|r| r.id != item_id);
-        let _ = save_state(&state);
+        rollback(&rec, &mut state, log);
         return Err(AppError::new("err.command_failed", "Could not determine the current user"));
     }
-    let xml = delay_task_xml(&rec.command, seconds, &user)?;
+    let xml = match delay_task_xml(&rec.command, seconds, &user) {
+        Ok(x) => x,
+        Err(e) => {
+            rollback(&rec, &mut state, log);
+            return Err(e);
+        }
+    };
     let xml_path = paths::state_dir().join(format!("delay-{}.xml", paths::timestamp_id()));
     paths::ensure_dir(&paths::state_dir())?;
     // schtasks expects UTF-16 LE with a BOM for XML files.
@@ -870,19 +893,23 @@ pub fn delay(item_id: &str, seconds: u32, log: &mut Logger) -> AppResult<Startup
     for unit in xml.encode_utf16() {
         bytes.extend_from_slice(&unit.to_le_bytes());
     }
-    fs::write(&xml_path, &bytes)?;
+    if let Err(e) = fs::write(&xml_path, &bytes) {
+        rollback(&rec, &mut state, log);
+        return Err(e.into());
+    }
     let short_hash = item_id.split(':').nth(1).unwrap_or(item_id);
     let task_name = format!("SwiftClean\\Delayed\\sc-{}", &short_hash[..short_hash.len().min(32)]);
     let create = run_cmd(log, "schtasks.exe", &["/Create", "/TN", &task_name, "/XML", &xml_path.to_string_lossy(), "/F"]);
     let _ = fs::remove_file(&xml_path);
-    let create = create?;
-    if !create.ok {
-        // Roll back: re-enable the original entry.
-        if let Err(e) = enable_record(&rec, log) {
-            log.warn("log.startup.rollback_failed", e.to_string());
+    let create = match create {
+        Ok(c) => c,
+        Err(e) => {
+            rollback(&rec, &mut state, log);
+            return Err(e);
         }
-        state.disabled.retain(|r| r.id != item_id);
-        let _ = save_state(&state);
+    };
+    if !create.ok {
+        rollback(&rec, &mut state, log);
         return Err(AppError::new("err.command_failed", "Could not create the delayed launch task").detail(create.combined()));
     }
     state.delayed.push(DelayRecord { id: item_id.to_string(), seconds, task_name });
@@ -898,13 +925,27 @@ pub fn undelay(item_id: &str, log: &mut Logger) -> AppResult<StartupIdResult> {
     };
     delete_delay_task(&d, log)?;
     state.delayed.retain(|x| x.id != item_id);
+    save_state(&state)?;
     if let Some(rec) = state.disabled.iter().find(|r| r.id == item_id).cloned() {
         enable_record(&rec, log)?;
         state.disabled.retain(|r| r.id != item_id);
+        save_state(&state)?;
         log.success("log.startup.undelayed", format!("Removed delay from {}", rec.name));
     }
-    save_state(&state)?;
     Ok(StartupIdResult { id: item_id.to_string() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_missing_executables_but_not_shell_builtins() {
+        assert!(!missing_target("cmd.exe /c echo hi"));
+        assert!(!missing_target("\"C:\\Windows\\System32\\cmd.exe\" /c echo hi"));
+        assert!(missing_target("\"C:\\SwiftCleanMissingTest\\gone.exe\" --flag"));
+        assert!(!missing_target("C:\\Program Files\\App\\app.exe --flag"));
+    }
 }
 
 #[allow(dead_code)]
