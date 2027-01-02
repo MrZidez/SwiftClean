@@ -863,7 +863,7 @@ pub fn delay(item_id: &str, seconds: u32, log: &mut Logger) -> AppResult<Startup
     };
 
     // Undo a disable we just made; an item the user had already disabled stays disabled.
-    let mut rollback = |rec: &DisabledRecord, state: &mut StartupState, log: &mut Logger| {
+    let rollback = |rec: &DisabledRecord, state: &mut StartupState, log: &mut Logger| {
         if newly_disabled {
             if let Err(e) = enable_record(rec, log) {
                 log.warn("log.startup.rollback_failed", e.to_string());

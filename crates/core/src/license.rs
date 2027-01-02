@@ -95,7 +95,10 @@ try {
 } catch {}
 $eval = $null
 if ($p -and $p.EvaluationEndDate) {
-  try { $eval = ([datetime]$p.EvaluationEndDate).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } catch { $eval = $null }
+  try {
+    $d = [datetime]$p.EvaluationEndDate
+    if ($d.Year -gt 2000) { $eval = $d.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+  } catch { $eval = $null }
 }
 $out = [pscustomobject]@{
   name = if ($p) { [string]$p.Name } else { '' }
@@ -160,14 +163,32 @@ fn run_slmgr(args: &[&str], envs: &[(&str, &str)], log: &mut Logger) -> AppResul
     let script = format!(
         r#"
 $ErrorActionPreference = 'Continue'
+$outFile = Join-Path ([IO.Path]::GetTempPath()) ('sc-slmgr-' + [guid]::NewGuid().ToString('N') + '.out')
+$errFile = $outFile + '.err'
+$cscriptArgs = @('//NoLogo', '//U', ('"' + '{vbs}' + '"'), {args})
+$code = 1
 try {{
-  $oem = [System.Globalization.CultureInfo]::InstalledUICulture.TextInfo.OEMCodePage
-  [Console]::OutputEncoding = [System.Text.Encoding]::GetEncoding($oem)
-}} catch {{}}
-$global:LASTEXITCODE = 0
-$out = & cscript.exe //NoLogo '{vbs}' {args} 2>&1 | ForEach-Object {{ [string]$_ }}
-$code = $LASTEXITCODE
-if ($out) {{ [Console]::Out.WriteLine(($out -join "`n")) }}
+  $p = Start-Process -FilePath 'cscript.exe' -ArgumentList $cscriptArgs -RedirectStandardOutput $outFile -RedirectStandardError $errFile -WindowStyle Hidden -PassThru -Wait
+  $code = $p.ExitCode
+  $text = ''
+  if (Test-Path -LiteralPath $outFile) {{
+    $bytes = [IO.File]::ReadAllBytes($outFile)
+    if ($bytes.Length -gt 0) {{ $text += [Text.Encoding]::Unicode.GetString($bytes) }}
+  }}
+  if (Test-Path -LiteralPath $errFile) {{
+    $bytes = [IO.File]::ReadAllBytes($errFile)
+    if ($bytes.Length -gt 0) {{
+      $err = [Text.Encoding]::Unicode.GetString($bytes)
+      if ($text -and -not $text.EndsWith("`n")) {{ $text += "`n" }}
+      $text += $err
+    }}
+  }}
+  $text = $text.TrimStart([char]0xFEFF).Trim()
+  if ($text) {{ [Console]::Out.WriteLine($text) }}
+}} finally {{
+  Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+}}
 exit $code
 "#,
         vbs = vbs.replace('\'', "''"),

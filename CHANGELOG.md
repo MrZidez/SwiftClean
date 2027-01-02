@@ -2,6 +2,18 @@
 
 All notable changes to SwiftClean are documented in this file.
 
+## [0.2.2] - 2027-01-02
+
+### Fixed
+
+- **License page encoding**: repaired double-encoded (mojibake) HWID strings across 9 locales
+  (the HWID card, its button, the activation note and HWID toasts now display correctly).
+- **slmgr.vbs output**: licensing commands now run `cscript //U` with UTF-16 output redirected
+  to temp files, so `slmgr.vbs /ato`, `/dlv`, `/ipk` output shows real localized text instead of
+  `????` on systems where the console code page cannot represent Cyrillic (e.g. CP437).
+- **License status**: `EvaluationEndDate` values from the Windows 1601 epoch are treated as
+  unset instead of showing "1 Jan 1601".
+
 ## [0.2.1] - 2027-01-02
 
 ### Fixed
