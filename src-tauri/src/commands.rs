@@ -517,8 +517,9 @@ pub fn updater_install(app: AppHandle, zip_path: String) -> AppResult<()> {
         bridge::start(&app)?;
     }
 
+    let sha256 = util::sha256_file(&norm)?;
     let _ = app.emit("updater://progress", UpdateProgress { downloaded: 0, total: 0, phase: "apply".to_string() });
-    bridge::priv_op(&app, "updater.apply", json!({ "zipPath": norm_s }))?;
+    bridge::priv_op(&app, "updater.apply", json!({ "zipPath": norm_s, "sha256": sha256 }))?;
     bridge::stop(&app);
 
     let exe = std::env::current_exe().map_err(|e| AppError::new("err.updater_apply", e.to_string()))?;

@@ -51,8 +51,7 @@
       {#each LANG_META as m (m.code)}
         <button
           type="button"
-          class="lang-item"
-          class:active={m.code === i18n.locale}
+          class="lang-item {m.code === i18n.locale ? 'active' : ''}"
           role="menuitem"
           onclick={() => choose(m.code)}
         >

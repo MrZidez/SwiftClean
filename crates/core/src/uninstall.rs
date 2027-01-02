@@ -380,3 +380,26 @@ pub fn delete_leftovers(app_id: &str, paths_in: &[String], log: &mut Logger) -> 
     );
     Ok(result)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_quoted_and_unquoted_commands() {
+        let (exe, args) = split_command("\"C:\\Program Files\\App\\uninstall.exe\" /S /quiet");
+        assert_eq!(exe, "C:\\Program Files\\App\\uninstall.exe");
+        assert_eq!(args, "/S /quiet");
+        let (exe, args) = split_command("MsiExec.exe /X{1234}");
+        assert_eq!(exe, "MsiExec.exe");
+        assert_eq!(args, "/X{1234}");
+        assert_eq!(split_command("tool.exe"), ("tool.exe".to_string(), String::new()));
+    }
+
+    #[test]
+    fn formats_install_dates() {
+        assert_eq!(format_install_date("20250131"), "2025-01-31");
+        assert_eq!(format_install_date("2025-01-31"), "2025-01-31");
+        assert_eq!(format_install_date(""), "");
+    }
+}

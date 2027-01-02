@@ -26,7 +26,7 @@
 
 <div class="player">
   <div class="player-top">
-    <div class="cover" class:spin={audio.playing}>
+    <div class="cover {audio.playing ? 'spin' : ''}">
       <Icon name="music" size={17} />
     </div>
     <div class="meta grow">
@@ -78,7 +78,7 @@
   </div>
   <div class="track-dots" aria-hidden="true">
     {#each TRACKS as t (t.id)}
-      <span class="dot" class:on={t.id === audio.track.id}></span>
+      <span class="dot {t.id === audio.track.id ? 'on' : ''}"></span>
     {/each}
   </div>
 </div>

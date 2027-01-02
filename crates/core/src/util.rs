@@ -1,11 +1,13 @@
 use crate::error::{AppError, AppResult};
 use crate::types::LogEvent;
 use sha2::{Digest, Sha256};
+use std::ffi::c_void;
 use std::fs::File;
 use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -128,20 +130,78 @@ pub fn run_cmd_env(log: &mut Logger, program: &str, args: &[&str], envs: &[(&str
 
 /// Runs Windows PowerShell with UTF-8 output and a hidden window.
 pub fn run_ps(log: &mut Logger, script: &str) -> AppResult<CmdOutput> {
-    run_ps_env(log, script, &[])
+    run_ps_named(log, "powershell-script", script, &[])
 }
 
 pub fn run_ps_env(log: &mut Logger, script: &str, envs: &[(&str, &str)]) -> AppResult<CmdOutput> {
+    run_ps_named(log, "powershell-script", script, envs)
+}
+
+/// Runs a PowerShell script stored in a temporary `.ps1` file. The script body
+/// (which may contain secrets or long commands) is never written to the action
+/// log; only the operation label is logged.
+pub fn run_ps_named(log: &mut Logger, label: &str, script: &str, envs: &[(&str, &str)]) -> AppResult<CmdOutput> {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let dir = crate::paths::local_app_dir().join("run");
+    crate::paths::ensure_dir(&dir)?;
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path = dir.join(format!("sc-{}-{}-{}.ps1", std::process::id(), seq, nanos));
     let full = format!(
-        "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; {}",
+        "\u{FEFF}$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; {}\r\n",
         script
     );
-    run_cmd_env(
-        log,
-        "powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &full],
-        envs,
-    )
+    std::fs::write(&path, full.as_bytes())?;
+    let path_s = path.to_string_lossy().to_string();
+    let safe_label: String = label.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')).collect();
+    log.cmd(
+        format!("powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File <{}>", safe_label),
+        Some("PowerShell operation".to_string()),
+    );
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", &path_s])
+        .creation_flags(CREATE_NO_WINDOW);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let result = cmd.output();
+    let _ = std::fs::remove_file(&path);
+    let out = result.map_err(|e| {
+        let err = AppError::new("err.command_failed", format!("powershell.exe: {}", e));
+        log.error("log.cmd.failed", "Failed to start powershell.exe", Some(e.to_string()));
+        err
+    })?;
+    Ok(CmdOutput {
+        ok: out.status.success(),
+        code: out.status.code(),
+        stdout: decode(&out.stdout),
+        stderr: decode(&out.stderr),
+    })
+}
+
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(hAlgorithm: *mut c_void, pbBuffer: *mut u8, cbBuffer: u32, dwFlags: u32) -> i32;
+}
+
+/// Returns a cryptographically random lowercase hex string (per-process session tokens etc.).
+pub fn random_hex(bytes: usize) -> String {
+    let mut buf = vec![0u8; bytes];
+    let status = unsafe { BCryptGenRandom(std::ptr::null_mut(), buf.as_mut_ptr(), bytes as u32, 0x0000_0002) };
+    if status != 0 {
+        // Fallback: should practically never happen on Windows 10/11.
+        let seed = format!("{}-{}-{:?}", std::process::id(), crate::paths::now_ms(), Instant::now());
+        let mut hasher = Sha256::new();
+        hasher.update(seed.as_bytes());
+        let digest = hasher.finalize();
+        for (i, b) in buf.iter_mut().enumerate() {
+            *b = digest[i % digest.len()];
+        }
+    }
+    hex::encode(buf)
 }
 
 /// Extracts the first JSON object/array from PowerShell output that may contain noise.
@@ -230,10 +290,16 @@ pub fn sha256_file(path: &Path) -> AppResult<String> {
 
 /// Writes a file atomically: write to a sibling temp file, then rename over the target.
 pub fn atomic_write(path: &Path, data: &[u8]) -> AppResult<()> {
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(parent) = path.parent() {
         crate::paths::ensure_dir(parent)?;
     }
-    let tmp = path.with_extension(format!("tmp-{}", std::process::id()));
+    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = path.with_extension(format!("tmp-{}-{}-{}", std::process::id(), seq, nanos));
     std::fs::write(&tmp, data)?;
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
@@ -277,5 +343,64 @@ impl Throttle {
         } else {
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_json_with_powershell_noise() {
+        let v = parse_ps_json("WARNING: something\r\n{\"sku\":48,\"ids\":[\"a\"]}\r\n").unwrap();
+        assert_eq!(v["sku"], 48);
+        assert!(parse_ps_json("").is_none());
+        assert!(parse_ps_json("no json here").is_none());
+    }
+
+    #[test]
+    fn expands_known_and_unknown_env_vars() {
+        let out = expand_env_vars("100% not a var");
+        assert_eq!(out, "100% not a var");
+        let path = expand_env_vars("%SystemRoot%\\Temp");
+        assert!(!path.contains("%SystemRoot%"));
+    }
+
+    #[test]
+    fn validates_guids() {
+        assert!(is_valid_guid("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"));
+        assert!(!is_valid_guid("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635"));
+        assert!(!is_valid_guid("zzzzzzzz-e8bf-4a96-9a85-a6e23a8c635c"));
+    }
+
+    #[test]
+    fn random_tokens_are_long_and_distinct() {
+        let a = random_hex(32);
+        let b = random_hex(32);
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn quotes_arguments() {
+        assert_eq!(quote_arg("plain"), "plain");
+        assert_eq!(quote_arg("with space"), "\"with space\"");
+        assert_eq!(quote_arg(""), "\"\"");
+    }
+
+    #[test]
+    fn powershell_runs_from_file_without_logging_script_body() {
+        let mut events = Vec::new();
+        let (out, logs) = {
+            let mut sink = |ev: crate::types::LogEvent| events.push(ev);
+            let mut log = Logger::new("test", &mut sink);
+            let out = run_ps_named(&mut log, "unit-test", "Write-Output 'secret-body-marker'; exit 0", &[]).unwrap();
+            (out, events)
+        };
+        assert!(out.ok);
+        assert!(out.stdout.contains("secret-body-marker"));
+        assert!(logs.iter().all(|e| !e.message.contains("secret-body-marker")));
+        assert!(logs.iter().any(|e| e.message.contains("unit-test")));
     }
 }

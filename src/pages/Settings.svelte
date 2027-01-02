@@ -116,7 +116,7 @@
     <div class="themes">
       {#each THEME_IDS as id (id)}
         {@const t = THEMES[id]}
-        <button type="button" class="theme-card" class:active={s.theme === id} onclick={() => pickTheme(id)} aria-pressed={s.theme === id}>
+        <button type="button" class="theme-card {s.theme === id ? 'active' : ''}" onclick={() => pickTheme(id)} aria-pressed={s.theme === id}>
           <span class="theme-preview" style="background: {PREVIEW_BG[id]}">
             <span class="tp-side" style="background: rgba(10, 10, 18, {t.dark ? 0.55 : 0.75}); border-radius: {Math.min(8, t.radius * 0.4)}px"></span>
             <span class="tp-body">
@@ -141,8 +141,7 @@
           {#each ACCENT_SWATCHES as c (c)}
             <button
               type="button"
-              class="swatch"
-              class:active={currentAccent.toLowerCase() === c.toLowerCase()}
+              class="swatch {currentAccent.toLowerCase() === c.toLowerCase() ? 'active' : ''}"
               style="background: {c}"
               aria-label={c}
               title={c}
@@ -206,7 +205,7 @@
         </div>
         <div class="seg">
           {#each BACKDROPS as b (b)}
-            <button type="button" class="seg-btn" class:active={s.backdrop === b} onclick={() => { clickSfx(); set({ backdrop: b }); }}>{i18n.t(`settings.backdrop.${b}`)}</button>
+            <button type="button" class="seg-btn {s.backdrop === b ? 'active' : ''}" onclick={() => { clickSfx(); set({ backdrop: b }); }}>{i18n.t(`settings.backdrop.${b}`)}</button>
           {/each}
         </div>
         <p class="mute tiny">{i18n.t('settings.backdropTip')}</p>
@@ -221,7 +220,7 @@
         </div>
         <div class="seg">
           {#each ['theme', 'none'] as b (b)}
-            <button type="button" class="seg-btn" class:active={s.background === b} onclick={() => { clickSfx(); set({ background: b as 'theme' | 'none' }); }}>{i18n.t(`settings.background.${b}`)}</button>
+            <button type="button" class="seg-btn {s.background === b ? 'active' : ''}" onclick={() => { clickSfx(); set({ background: b as 'theme' | 'none' }); }}>{i18n.t(`settings.background.${b}`)}</button>
           {/each}
         </div>
       </div>
@@ -246,7 +245,7 @@
     </div>
     <div class="langs">
       {#each LANG_META as m (m.code)}
-        <button type="button" class="lang-card" class:active={s.language === m.code} onclick={() => pickLanguage(m.code)} aria-pressed={s.language === m.code}>
+        <button type="button" class="lang-card {s.language === m.code ? 'active' : ''}" onclick={() => pickLanguage(m.code)} aria-pressed={s.language === m.code}>
           <Flag code={m.code} height={22} />
           <span class="lang-native">{m.native}</span>
           <span class="lang-eng">{m.english}</span>
@@ -296,7 +295,7 @@
         </div>
         <div class="seg">
           {#each TRACKS as t (t.id)}
-            <button type="button" class="seg-btn" class:active={s.musicTrack === t.id} onclick={() => void pickTrack(t.id)}>{i18n.t(t.titleKey)}</button>
+            <button type="button" class="seg-btn {s.musicTrack === t.id ? 'active' : ''}" onclick={() => void pickTrack(t.id)}>{i18n.t(t.titleKey)}</button>
           {/each}
         </div>
       </div>

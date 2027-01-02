@@ -22,8 +22,7 @@
         {#each group.items as item (item.id)}
           <button
             type="button"
-            class="nav-item"
-            class:active={page === item.id}
+            class="nav-item {page === item.id ? 'active' : ''}"
             onclick={() => go(item.id)}
             aria-current={page === item.id ? 'page' : undefined}
           >
@@ -38,7 +37,7 @@
   <div class="side-foot">
     <AudioPlayer />
     <LangMenu direction="up" />
-    <button type="button" class="nav-item settings-item" class:active={page === 'settings'} onclick={() => go('settings')}>
+    <button type="button" class="nav-item settings-item {page === 'settings' ? 'active' : ''}" onclick={() => go('settings')}>
       <span class="nav-icon"><Icon name="settings" size={17} /></span>
       <span class="nav-label">{i18n.t('nav.settings')}</span>
     </button>

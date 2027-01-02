@@ -207,7 +207,7 @@
             </thead>
             <tbody>
               {#each filtered as a (a.id)}
-                <tr class:selected={a.id === selectedId} onclick={() => pick(a)} tabindex="0" onkeydown={(e) => { if (e.key === 'Enter') pick(a); }}>
+                <tr class="{a.id === selectedId ? 'selected' : ''}" onclick={() => pick(a)} tabindex="0" onkeydown={(e) => { if (e.key === 'Enter') pick(a); }}>
                   <td>
                     <div class="app-name ellipsis" title={a.name}>{a.name}</div>
                     <div class="app-pub ellipsis muted">{a.publisher || '—'}{a.systemComponent ? ` · ${i18n.t('uninstall.systemComponent')}` : ''}</div>
@@ -287,8 +287,8 @@
             <div class="leftovers">
               {#each shownLeftovers as c (c.path)}
                 {@const on = leftoverSel.has(c.path)}
-                <div class="lo-row" class:on>
-                  <button type="button" class="check sm" class:on={on} role="checkbox" aria-checked={on} aria-label={c.path} onclick={() => toggleLeftover(c.path)}>
+                <div class="lo-row {on ? 'on' : ''}">
+                  <button type="button" class="check sm {on ? 'on' : ''}" role="checkbox" aria-checked={on} aria-label={c.path} onclick={() => toggleLeftover(c.path)}>
                     {#if on}<Icon name="check" size={12} stroke={2.6} />{/if}
                   </button>
                   <div class="grow" style="min-width: 0">

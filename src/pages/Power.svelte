@@ -230,11 +230,10 @@
           {#each ov.schemes as s (s.guid)}
             {@const isActive = s.guid === ov?.activeScheme}
             {@const isSuggested = s.guid === suggestedGuid}
-            <div class="scheme" class:active={isActive}>
+            <div class="scheme {isActive ? 'active' : ''}">
               <button
                 type="button"
-                class="radio"
-                class:on={isActive}
+                class="radio {isActive ? 'on' : ''}"
                 aria-label={s.name}
                 aria-pressed={isActive}
                 disabled={!helperStore.active || working !== null || isActive}
@@ -273,14 +272,14 @@
         <div class="parking">
           <div class="pk-head">
             <label class="field-label" for="cp-ac">{i18n.t('power.coreParkingAc')}</label>
-            <span class="pk-val" class:off={acVal >= 100}>{acVal >= 100 ? i18n.t('power.coreParkingOff') : `${acVal}%`}</span>
+            <span class="pk-val {acVal >= 100 ? 'off' : ''}">{acVal >= 100 ? i18n.t('power.coreParkingOff') : `${acVal}%`}</span>
           </div>
           <input id="cp-ac" class="range" type="range" min="5" max="100" step="5" value={acVal} style="--fill: {acVal}%" oninput={onAc} disabled={!helperStore.active || working !== null} />
 
           {#if ov.hasBattery}
             <div class="pk-head" style="margin-top: 8px">
               <label class="field-label" for="cp-dc">{i18n.t('power.coreParkingDc')}</label>
-              <span class="pk-val" class:off={dcVal >= 100}>{dcVal >= 100 ? i18n.t('power.coreParkingOff') : `${dcVal}%`}</span>
+              <span class="pk-val {dcVal >= 100 ? 'off' : ''}">{dcVal >= 100 ? i18n.t('power.coreParkingOff') : `${dcVal}%`}</span>
             </div>
             <input id="cp-dc" class="range" type="range" min="5" max="100" step="5" value={dcVal} style="--fill: {dcVal}%" oninput={onDc} disabled={!helperStore.active || working !== null} />
           {/if}

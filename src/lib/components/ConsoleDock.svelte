@@ -149,8 +149,7 @@
           {#if e.detail}
             <button
               type="button"
-              class="detail-toggle"
-              class:open={expanded.has(e.id)}
+              class="detail-toggle {expanded.has(e.id) ? 'open' : ''}"
               onclick={() => toggleDetail(e.id)}
               aria-label={i18n.t('console.rawDetail')}
               title={i18n.t('console.rawDetail')}
@@ -310,10 +309,10 @@
   .level-warn .msg {
     color: #f5d78a;
   }
-  html[data-mode='light'] .level-error .msg {
+  :global(html[data-mode='light']) .level-error .msg {
     color: #9f1239;
   }
-  html[data-mode='light'] .level-warn .msg {
+  :global(html[data-mode='light']) .level-warn .msg {
     color: #7a5300;
   }
   .detail-toggle {
@@ -351,7 +350,7 @@
     max-height: 160px;
     overflow: auto;
   }
-  html[data-mode='light'] .detail {
+  :global(html[data-mode='light']) .detail {
     background: rgba(15, 23, 42, 0.05);
   }
 </style>

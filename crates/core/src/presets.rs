@@ -108,7 +108,7 @@ pub struct PresetBackupFile {
 }
 
 fn backup_path(id: &str) -> AppResult<PathBuf> {
-    if id.is_empty() || id.len() > 80 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') || !id.starts_with("preset-") {
+    if id.is_empty() || id.len() > 80 || id.len() <= "preset-".len() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') || !id.starts_with("preset-") {
         return Err(AppError::new("err.invalid_request", "Invalid backup id"));
     }
     Ok(paths::backups_dir().join(format!("{}.json", id)))
@@ -453,4 +453,19 @@ fn valid_snapshot_tweak(s: &Snapshot) -> bool {
 #[allow(dead_code)]
 fn _unused(_t: &str) -> bool {
     valid_tweak(_t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_path_rejects_traversal_and_bad_ids() {
+        assert!(backup_path("preset-20250101-120000-1").is_ok());
+        assert!(backup_path("..\\preset-evil").is_err());
+        assert!(backup_path("preset-../../evil").is_err());
+        assert!(backup_path("other-1").is_err());
+        assert!(backup_path("").is_err());
+        assert!(backup_path("preset-").is_err());
+    }
 }

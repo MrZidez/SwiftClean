@@ -67,6 +67,18 @@ class HelperStore {
     }
   }
 
+  /** Runs a privileged operation, reporting failures through the shared error handler. */
+  async runPrivileged<T>(fn: () => Promise<T>, successToast?: string): Promise<T | undefined> {
+    try {
+      const res = await this.run(fn);
+      if (successToast) toastStore.ok(successToast);
+      return res;
+    } catch (e) {
+      this.handleError(e);
+      return undefined;
+    }
+  }
+
   handleError(e: unknown): ApiError {
     const err = toApiError(e);
     if (HELPER_ERROR_CODES.has(err.code)) this.active = false;

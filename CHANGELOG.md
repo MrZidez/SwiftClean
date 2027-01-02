@@ -2,7 +2,38 @@
 
 All notable changes to SwiftClean are documented in this file.
 
-## [0.1.0] — First public release
+## [0.2.0] - 2027-01-02
+
+### Fixed
+
+- **Action log no longer contains product keys or PowerShell script bodies.** PowerShell steps run
+  from temporary `.ps1` files with only a short operation label logged; `/ipk` passes the key via
+  the environment only.
+- **Hardened helper IPC**: every request must carry a per-session random token passed to the helper
+  on startup (never logged), stale/unreadable request files are dropped, and the helper processes
+  stop blocking UI status queries. Operations return `err.helper_busy` while another operation runs.
+- **Faster helper event streaming**: the bridge reads only newly appended event bytes instead of
+  re-reading the whole event file every 20 ms.
+- **HWID activation**: already-activated Windows is detected before edition lookup (no more
+  "unsupported" on unusual SKUs); per-step activation output is logged including `clipup` results;
+  cleanup only touches `Genuine*` files instead of every XML in the ClipSVC migration folder.
+- **Updater**: the elevated helper re-verifies the SHA-256 of the update archive before extraction.
+- **License status**: prefers a permanent, non-dependent Windows product over arbitrary licensed ones.
+- **Misc**: atomic settings writes use unique temp names, old action logs are pruned after 30 days,
+  disk deletion rejects reparse points up front, thumbnail cache errors are counted, stricter backup
+  id validation, CSP enabled in the Tauri configuration, update-check timer cleaned up on unmount.
+- **Frontend cleanup**: migrated deprecated `class:` directives to Svelte 5 class expressions, fixed
+  light-mode selectors, and added a shared `runPrivileged` helper in the store.
+
+### Added
+
+- **Windows License Manager: digital license (HWID) activation** - one click activates Windows
+  permanently for the current device. SwiftClean installs the edition's generic product key,
+  generates and signs a GenuineAuthorization ticket and hands it to the built-in ClipSVC service,
+  then asks SPP to activate. Implemented natively in Rust + PowerShell/WMI, with every command
+  logged; no downloaded scripts and no patched system files.
+
+## [0.1.0] - First public release
 
 SwiftClean is a modern, transparent Windows 10/11 x64 cleaner, optimizer and system manager.
 

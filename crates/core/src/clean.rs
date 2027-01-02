@@ -305,31 +305,35 @@ struct DeleteStats {
 /// subdirectories are removed afterwards.
 fn delete_contents(dir: &Path, kind: RootKind, keep_root: bool, stats: &mut DeleteStats) -> bool {
     let mut all_removed = true;
-    match kind {
-        RootKind::ThumbCache => {
-            if let Ok(rd) = fs::read_dir(dir) {
-                for e in rd.flatten() {
-                    let name = e.file_name().to_string_lossy().to_string();
-                    if !is_thumb_cache_file(&name) {
-                        continue;
-                    }
-                    let path = e.path();
-                    let Ok(meta) = fs::symlink_metadata(&path) else { continue };
-                    if meta.is_file() {
-                        let len = meta.len();
-                        match fs::remove_file(&path) {
-                            Ok(()) => {
-                                stats.freed_bytes += len;
-                                stats.deleted_files += 1;
-                            }
-                            Err(_) => stats.skipped_files += 1,
+    if matches!(kind, RootKind::ThumbCache) {
+        let mut all_removed = true;
+        if let Ok(rd) = fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if !is_thumb_cache_file(&name) {
+                    continue;
+                }
+                let path = e.path();
+                let Ok(meta) = fs::symlink_metadata(&path) else {
+                    all_removed = false;
+                    continue;
+                };
+                if meta.is_file() {
+                    let len = meta.len();
+                    match fs::remove_file(&path) {
+                        Ok(()) => {
+                            stats.freed_bytes += len;
+                            stats.deleted_files += 1;
+                        }
+                        Err(_) => {
+                            stats.skipped_files += 1;
+                            all_removed = false;
                         }
                     }
                 }
             }
-            return true;
         }
-        _ => {}
+        return all_removed;
     }
 
     let entries: Vec<_> = match fs::read_dir(dir) {
@@ -564,4 +568,32 @@ pub fn remove_path(path: &Path) -> (u64, u64, Option<String>) {
         return (bytes, files, first_err);
     }
     (0, 0, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safe_disk_paths_are_strictly_inside_temp_roots() {
+        if let Some(temp) = paths::local_temp_dir() {
+            let inside = temp.join("swiftclean-unit-test").join("nested").to_string_lossy().to_string();
+            assert!(is_safe_disk_path(&inside));
+            let root = temp.to_string_lossy().to_string();
+            assert!(!is_safe_disk_path(&root));
+        }
+        assert!(!is_safe_disk_path(r"C:\Windows\System32\drivers\etc\hosts"));
+        assert!(!is_safe_disk_path(r"C:\Users\Default\Documents\file.txt"));
+        assert!(!is_safe_disk_path(""));
+    }
+
+    #[test]
+    fn categories_are_unique_and_known() {
+        let mut ids: Vec<&str> = CATEGORIES.iter().map(|c| c.id).collect();
+        ids.sort_unstable();
+        let before = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), before);
+        assert!(CATEGORIES.iter().all(|c| !c.id.is_empty() && c.name_key.starts_with("cleaner.cat.")));
+    }
 }

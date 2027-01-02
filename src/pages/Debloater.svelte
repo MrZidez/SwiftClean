@@ -47,11 +47,8 @@
 
   async function loadTelemetry() {
     if (!helperStore.active) return;
-    try {
-      telemetry = await helperStore.run(() => priv.telemetryStatus());
-    } catch (e) {
-      helperStore.handleError(e);
-    }
+    const res = await helperStore.runPrivileged(() => priv.telemetryStatus());
+    if (res) telemetry = res;
   }
 
   function loadAll() {
@@ -178,10 +175,10 @@
     </div>
     <div class="head-actions">
       <div class="tabs">
-        <button type="button" class="tab" class:active={tab === 'apps'} onclick={() => { tab = 'apps'; audio.sfx('click'); }}>
+        <button type="button" class="tab {tab === 'apps' ? 'active' : ''}" onclick={() => { tab = 'apps'; audio.sfx('click'); }}>
           <Icon name="box" size={15} />{i18n.t('debloat.tab.apps')}
         </button>
-        <button type="button" class="tab" class:active={tab === 'telemetry'} onclick={() => { tab = 'telemetry'; audio.sfx('click'); }}>
+        <button type="button" class="tab {tab === 'telemetry' ? 'active' : ''}" onclick={() => { tab = 'telemetry'; audio.sfx('click'); }}>
           <Icon name="eye" size={15} />{i18n.t('debloat.tab.telemetry')}
         </button>
       </div>
@@ -264,12 +261,12 @@
               {#each filtered as app (app.name)}
                 {@const isSel = selected.has(app.name)}
                 {@const prot = app.cls === 'protected'}
-                <tr class:selected={isSel} class:protected-row={prot}>
+                <tr class="{isSel ? 'selected' : ''} {prot ? 'protected-row' : ''}">
                   <td>
                     {#if prot}
                       <span class="lock" title={i18n.t('debloat.cls.protectedTip')}><Icon name="lock" size={14} /></span>
                     {:else}
-                      <button type="button" class="check sm" class:on={isSel} role="checkbox" aria-checked={isSel} aria-label={app.name} onclick={() => toggle(app)}>
+                      <button type="button" class="check sm {isSel ? 'on' : ''}" role="checkbox" aria-checked={isSel} aria-label={app.name} onclick={() => toggle(app)}>
                         {#if isSel}<Icon name="check" size={12} stroke={2.6} />{/if}
                       </button>
                     {/if}
@@ -292,7 +289,7 @@
   {:else}
     <section class="card telemetry-head">
       <div class="row gap">
-        <span class="tm-icon" class:on={telemetrySummary.cls === 'ok'}><Icon name={telemetrySummary.cls === 'ok' ? 'shieldCheck' : 'eye'} size={22} /></span>
+        <span class="tm-icon {telemetrySummary.cls === 'ok' ? 'on' : ''}"><Icon name={telemetrySummary.cls === 'ok' ? 'shieldCheck' : 'eye'} size={22} /></span>
         <div class="grow">
           <h2 class="section-title">{i18n.t('debloat.tab.telemetry')}</h2>
           <p class="section-sub" style="max-width: 760px">{i18n.t('debloat.telemetryDesc')}</p>

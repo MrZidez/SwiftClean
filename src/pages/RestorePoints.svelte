@@ -27,13 +27,9 @@
       return;
     }
     loading = true;
-    try {
-      data = await helperStore.run(() => priv.restoreList());
-    } catch (e) {
-      helperStore.handleError(e);
-    } finally {
-      loading = false;
-    }
+    const res = await helperStore.runPrivileged(() => priv.restoreList());
+    if (res) data = res;
+    loading = false;
   }
 
   onMount(() => {
@@ -105,11 +101,7 @@
   }
 
   async function openUi() {
-    try {
-      await helperStore.run(() => priv.restoreOpenUi());
-    } catch (e) {
-      helperStore.handleError(e);
-    }
+    await helperStore.runPrivileged(() => priv.restoreOpenUi());
   }
 
   function typeLabel(n: number): string {
@@ -155,9 +147,9 @@
 
   {#if data}
     <div class="cards-row">
-      <section class="card status-card" class:on={data.protectionEnabled}>
+      <section class="card status-card {data.protectionEnabled ? 'on' : ''}">
         <div class="row gap">
-          <span class="st-icon" class:on={data.protectionEnabled}>
+          <span class="st-icon {data.protectionEnabled ? 'on' : ''}">
             <Icon name={data.protectionEnabled ? 'shieldCheck' : 'shield'} size={21} />
           </span>
           <div class="grow">

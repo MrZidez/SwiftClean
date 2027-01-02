@@ -114,6 +114,25 @@ pub fn apply(zip_path: &str, log: &mut Logger) -> AppResult<UpdaterApplyResult> 
     apply_to(zip_path, None, log)
 }
 
+/// Applies a downloaded update ZIP after re-verifying its SHA-256 inside the
+/// elevated helper, so the archive cannot be swapped between the app's check
+/// and extraction.
+pub fn apply_verified(zip_path: &str, expected_sha256: Option<&str>, log: &mut Logger) -> AppResult<UpdaterApplyResult> {
+    if let Some(expected) = expected_sha256.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()) {
+        let norm = paths::normalize_path(zip_path.trim().trim_matches('"'))
+            .ok_or_else(|| AppError::new("err.invalid_request", "Invalid update archive path"))?;
+        if !norm.is_file() {
+            return Err(AppError::new("err.updater_apply", "The downloaded update archive was not found"));
+        }
+        let actual = crate::util::sha256_file(&norm)?;
+        if actual.to_lowercase() != expected {
+            log.warn("log.updater.hash_mismatch", format!("Update archive hash mismatch: expected {}, got {}", expected, actual));
+            return Err(AppError::new("err.updater_verify", "The update archive failed its integrity check"));
+        }
+    }
+    apply_to(zip_path, None, log)
+}
+
 pub fn apply_to(zip_path: &str, target_dir: Option<&Path>, log: &mut Logger) -> AppResult<UpdaterApplyResult> {
     let raw = zip_path.trim().trim_matches('"');
     let norm = paths::normalize_path(raw).ok_or_else(|| AppError::new("err.invalid_request", "Invalid update archive path"))?;

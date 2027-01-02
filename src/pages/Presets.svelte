@@ -62,14 +62,9 @@
       return;
     }
     loading = true;
-    try {
-      const res = await helperStore.run(() => priv.presetBackups());
-      backups = res.backups ?? [];
-    } catch (e) {
-      helperStore.handleError(e);
-    } finally {
-      loading = false;
-    }
+    const res = await helperStore.runPrivileged(() => priv.presetBackups());
+    if (res) backups = res.backups ?? [];
+    loading = false;
   }
 
   onMount(() => {
@@ -162,7 +157,7 @@
   <div class="preset-grid">
     {#each PRESETS as p (p.id)}
       {@const activeBackup = activeBackupFor(p.id)}
-      <section class="card preset tone-{p.tone}" class:applied={activeBackup !== null}>
+      <section class="card preset tone-{p.tone} {activeBackup !== null ? 'applied' : ''}">
         <div class="preset-top">
           <span class="p-icon"><Icon name={p.icon} size={22} /></span>
           <div class="grow">
@@ -198,7 +193,7 @@
 
   {#if lastResult}
     {@const okCount = lastResult.results.filter((r) => r.ok).length}
-    <section class="card result-card" class:has-warn={okCount < lastResult.results.length}>
+    <section class="card result-card {okCount < lastResult.results.length ? 'has-warn' : ''}">
       <div class="card-head">
         <div>
           <h2 class="section-title">
@@ -214,7 +209,7 @@
       {/if}
       <div class="result-list">
         {#each lastResult.results as r (r.tweakId)}
-          <div class="result-row" class:fail={!r.ok}>
+          <div class="result-row {!r.ok ? 'fail' : ''}">
             <span class="r-icon"><Icon name={r.ok ? 'check' : 'x'} size={13} /></span>
             <span class="grow">{i18n.t(`tweak.${r.tweakId}`)}</span>
             {#if r.detail}<span class="mono muted r-detail ellipsis" title={r.detail}>{r.detail}</span>{/if}
@@ -254,7 +249,7 @@
           </thead>
           <tbody>
             {#each [...backups].reverse() as b (b.id)}
-              <tr class:reverted-row={b.revertedAt !== null}>
+              <tr class="{b.revertedAt !== null ? 'reverted-row' : ''}">
                 <td>
                   <div class="b-name">{i18n.t(`presets.preset.${b.preset}.name`)}</div>
                   <div class="mute mono" style="font-size: 11px">{b.id}</div>

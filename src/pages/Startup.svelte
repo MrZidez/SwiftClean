@@ -151,7 +151,7 @@
     <div class="toolbar">
       <div class="tabs">
         {#each FILTERS as f (f)}
-          <button type="button" class="tab" class:active={filter === f} onclick={() => { filter = f; audio.sfx('click'); }}>
+          <button type="button" class="tab {filter === f ? 'active' : ''}" onclick={() => { filter = f; audio.sfx('click'); }}>
             {i18n.t(`startup.filter.${f}`)}
             <span class="tab-count">{counts[f] ?? 0}</span>
           </button>
@@ -182,7 +182,7 @@
           </thead>
           <tbody>
             {#each items as it (it.id)}
-              <tr class:off={!it.enabled} class:busy={busyId === it.id}>
+              <tr class="{!it.enabled ? 'off' : ''} {busyId === it.id ? 'busy' : ''}">
                 <td>
                   <Toggle checked={it.enabled} disabled={busyId !== null || !helperStore.active} label={i18n.t('startup.toggleTitle')} onChange={(next) => toggleItem(it, next)} />
                 </td>

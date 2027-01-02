@@ -207,7 +207,7 @@
     {#if drives.length > 0}
       <div class="drives">
         {#each drives as d (d.mount)}
-          <button type="button" class="drive-chip" class:active={path.toLowerCase() === d.mount.toLowerCase()} onclick={() => useDrive(d.mount)} disabled={scanning}>
+          <button type="button" class="drive-chip {path.toLowerCase() === d.mount.toLowerCase() ? 'active' : ''}" onclick={() => useDrive(d.mount)} disabled={scanning}>
             <strong>{d.mount}</strong>
             <span>{formatBytes(d.freeBytes)} / {formatBytes(d.totalBytes)}</span>
           </button>
@@ -233,7 +233,7 @@
   {/if}
 
   {#if delResult && (delResult.removed.length > 0 || delResult.failed.length > 0)}
-    <div class="notice" class:info={delResult.failed.length === 0} class:warn={delResult.failed.length > 0}>
+    <div class="notice {delResult.failed.length === 0 ? 'info' : 'warn'}">
       <Icon name={delResult.failed.length > 0 ? 'alert' : 'check'} size={16} />
       <div>
         <strong>{formatBytes(delResult.freedBytes)}</strong> · {i18n.t('common.files', { n: delResult.deletedFiles })}
@@ -280,7 +280,7 @@
       <div class="table-toolbar">
         <div class="tabs">
           {#each ['folders', 'files', 'old'] as t (t)}
-            <button type="button" class="tab" class:active={tab === t} onclick={() => { tab = t as Tab; audio.sfx('click'); }}>
+            <button type="button" class="tab {tab === t ? 'active' : ''}" onclick={() => { tab = t as Tab; audio.sfx('click'); }}>
               {i18n.t(`disk.tabs.${t}`)}
               <span class="tab-count">{tabCount(t as Tab)}</span>
             </button>
@@ -327,10 +327,10 @@
               {#each rows as e (e.path)}
                 {@const isSel = selected.has(e.path)}
                 {@const isSafe = e.cls === 'safe'}
-                <tr class:selected={isSel} class:safe-row={isSafe}>
+                <tr class="{isSel ? 'selected' : ''} {isSafe ? 'safe-row' : ''}">
                   <td>
                     {#if isSafe}
-                      <button type="button" class="check sm" class:on={isSel} role="checkbox" aria-checked={isSel} aria-label={e.name} onclick={() => toggleRow(e)}>
+                      <button type="button" class="check sm {isSel ? 'on' : ''}" role="checkbox" aria-checked={isSel} aria-label={e.name} onclick={() => toggleRow(e)}>
                         {#if isSel}<Icon name="check" size={12} stroke={2.6} />{/if}
                       </button>
                     {:else}

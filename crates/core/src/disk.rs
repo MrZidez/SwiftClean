@@ -359,6 +359,15 @@ pub fn delete_safe(paths_in: &[String], log: &mut Logger) -> AppResult<DiskDelet
             result.failed.push(format!("{}: not classified as Safe", norm_str));
             continue;
         }
+        let Ok(meta) = fs::symlink_metadata(&norm) else {
+            result.failed.push(format!("{}: item no longer exists", norm_str));
+            continue;
+        };
+        if crate::util::is_reparse_point(&meta) {
+            log.warn("log.disk.rejected", format!("Refused to delete a reparse point: {}", norm_str));
+            result.failed.push(format!("{}: symbolic links and junctions are not deleted", norm_str));
+            continue;
+        }
         // A path inside a parent that is also being deleted is still safe; deleting
         // an already removed child later is harmless and reported as skipped.
         log.info("log.disk.delete", format!("Deleting safe item: {}", norm_str));
@@ -402,3 +411,25 @@ pub fn class_of(path: &str) -> (DiskClass, String) {
 
 #[allow(dead_code)]
 fn _unused(_p: PathBuf, _t: SystemTime) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protects_system_locations() {
+        assert!(is_protected_disk_path(r"c:\windows"));
+        assert!(is_protected_disk_path(r"c:\windows\installer\foo"));
+        assert!(is_protected_disk_path(r"c:\windows\system32\config"));
+        assert!(is_protected_disk_path(r"d:\programdata\package cache\x"));
+        assert!(!is_protected_disk_path(r"c:\users\me\appdata\local\temp\foo"));
+    }
+
+    #[test]
+    fn classifies_temp_as_safe_or_review() {
+        let (class, reason) = classify(r"C:\Users\me\AppData\Local\Temp\x.tmp", false);
+        assert!(matches!(class, DiskClass::Safe | DiskClass::Review), "unexpected class {:?} ({})", class, reason);
+        let (class, _) = classify(r"C:\Windows\System32\ntoskrnl.exe", false);
+        assert_eq!(class, DiskClass::Protected);
+    }
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { api, isTauri } from './lib/api';
   import { formatBytes } from './lib/format';
   import { i18n } from './i18n/i18n.svelte';
@@ -35,6 +35,11 @@
   let appInfo = $state<AppInfo | null>(null);
   let updateOpen = $state(false);
   let ready = $state(false);
+  let updateTimer: number | undefined;
+
+  onDestroy(() => {
+    if (updateTimer !== undefined) window.clearTimeout(updateTimer);
+  });
 
   function navigate(p: PageId) {
     if (page === p) return;
@@ -82,7 +87,7 @@
       }
 
       if (settingsStore.value.autoCheckUpdates) {
-        setTimeout(() => {
+        updateTimer = window.setTimeout(() => {
           void updaterStore.check(true).then((info) => {
             if (info?.hasUpdate) {
               audio.sfx('notify');

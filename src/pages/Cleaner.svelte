@@ -186,7 +186,7 @@
         <div class="res-stat"><span>{i18n.t('cleaner.resultFreed')}</span><strong>{formatBytes(result.freedBytes)}</strong></div>
         <div class="res-stat"><span>{i18n.t('cleaner.resultDeleted')}</span><strong>{result.deletedFiles}</strong></div>
         <div class="res-stat"><span>{i18n.t('cleaner.resultSkipped')}</span><strong>{result.skippedFiles}</strong></div>
-        <div class="res-stat"><span>{i18n.t('cleaner.resultErrors')}</span><strong class:bad={result.errors.length > 0}>{result.errors.length}</strong></div>
+        <div class="res-stat"><span>{i18n.t('cleaner.resultErrors')}</span><strong class={result.errors.length > 0 ? 'bad' : ''}>{result.errors.length}</strong></div>
       </div>
       {#if result.perCategory.length > 0}
         <div class="res-list">
@@ -241,12 +241,11 @@
       {#each scan.categories as cat (cat.id)}
         {@const usable = canUse(cat)}
         {@const checked = selected.has(cat.id) && usable}
-        <div class="card cat" class:checked class:disabled={!usable || cat.sizeBytes === 0} class:expanded={expanded.has(cat.id)}>
+        <div class="card cat {checked ? 'checked' : ''} {!usable || cat.sizeBytes === 0 ? 'disabled' : ''} {expanded.has(cat.id) ? 'expanded' : ''}">
           <div class="cat-row">
             <button
               type="button"
-              class="check"
-              class:on={checked}
+              class="check {checked ? 'on' : ''}"
               role="checkbox"
               aria-checked={checked}
               aria-label={i18n.t(`cleaner.cat.${cat.id}.name`)}
@@ -280,7 +279,7 @@
             </div>
             {#if cat.items.length > 0}
               <button type="button" class="icon-btn sm" onclick={() => toggleExpand(cat.id)} aria-label={i18n.t('common.about')} aria-expanded={expanded.has(cat.id)}>
-                <span class="chev" class:open={expanded.has(cat.id)}><Icon name="chevronRight" size={15} /></span>
+                <span class="chev {expanded.has(cat.id) ? 'open' : ''}"><Icon name="chevronRight" size={15} /></span>
               </button>
             {/if}
           </div>
@@ -577,7 +576,7 @@
     gap: 2px;
     background: rgba(0, 0, 0, 0.1);
   }
-  html[data-mode='light'] .cat-items {
+  :global(html[data-mode='light']) .cat-items {
     background: rgba(15, 23, 42, 0.025);
   }
   .cat-item {

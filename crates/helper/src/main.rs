@@ -23,6 +23,7 @@ use swiftclean_core::{clean, debloat, disk, license, power, presets, restore, st
 struct Session {
     dir: PathBuf,
     log_file: PathBuf,
+    token: String,
 }
 
 impl Session {
@@ -42,10 +43,11 @@ fn parent_alive(handle: &Option<win::OwnedHandle>) -> bool {
     }
 }
 
-fn parse_args() -> Option<(PathBuf, u32)> {
+fn parse_args() -> Option<(PathBuf, u32, String)> {
     let args: Vec<String> = std::env::args().collect();
     let mut session: Option<String> = None;
     let mut parent: Option<u32> = None;
+    let mut token: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -57,10 +59,15 @@ fn parse_args() -> Option<(PathBuf, u32)> {
                 parent = args.get(i + 1).and_then(|p| p.parse::<u32>().ok());
                 i += 2;
             }
+            "--token" => {
+                token = args.get(i + 1).cloned();
+                i += 2;
+            }
             _ => i += 1,
         }
     }
     let raw = session?;
+    let token = token.filter(|t| t.len() == 64 && t.chars().all(|c| c.is_ascii_hexdigit()))?;
     let dir = paths::normalize_path(&raw)?;
     let ipc = paths::ipc_dir().to_string_lossy().to_string();
     let dir_s = dir.to_string_lossy().to_string();
@@ -68,11 +75,11 @@ fn parse_args() -> Option<(PathBuf, u32)> {
     if !paths::path_is_under(&dir_s, &ipc) || dir_s.to_lowercase() == ipc.to_lowercase() || !dir.is_dir() {
         return None;
     }
-    Some((dir, parent.unwrap_or(0)))
+    Some((dir, parent.unwrap_or(0), token))
 }
 
 fn main() {
-    let Some((dir, parent_pid)) = parse_args() else {
+    let Some((dir, parent_pid, token)) = parse_args() else {
         std::process::exit(2);
     };
     if !win::is_process_elevated() {
@@ -81,7 +88,7 @@ fn main() {
     }
 
     let log_file = dir.join("helper-events.log");
-    let session = Session { dir: dir.clone(), log_file };
+    let session = Session { dir: dir.clone(), log_file, token };
 
     let ready = json!({
         "pid": std::process::id(),
@@ -128,6 +135,8 @@ struct Req {
     op: String,
     #[serde(default)]
     params: Option<Value>,
+    #[serde(default)]
+    token: String,
 }
 
 fn write_done_line(events: &Path, id: &str, result: AppResult<Value>) {
@@ -145,12 +154,24 @@ fn process_request(session: &Session, req_path: &Path) {
 
     let text = match fs::read_to_string(req_path) {
         Ok(t) => t,
-        Err(_) => return,
+        Err(_) => {
+            // Never retry a request file forever; drop it if it cannot be read.
+            let _ = fs::remove_file(req_path);
+            return;
+        }
     };
 
     let req: Result<Req, _> = serde_json::from_str(&text);
     let (op, params) = match req {
-        Ok(r) => (r.op, r.params.unwrap_or(Value::Null)),
+        Ok(r) => {
+            if r.token != session.token {
+                let err = AppError::new("err.invalid_request", "Unauthorized helper request");
+                write_done_line(&events_path, &id, Err(err));
+                let _ = fs::remove_file(req_path);
+                return;
+            }
+            (r.op, r.params.unwrap_or(Value::Null))
+        }
         Err(e) => {
             let err = AppError::new("err.parse", format!("Malformed helper request: {}", e));
             write_done_line(&events_path, &id, Err(err));
@@ -213,6 +234,7 @@ fn authorized(op: &str) -> bool {
             | "license.status"
             | "license.install_key"
             | "license.activate"
+            | "license.hwid"
             | "license.detail"
             | "license.open_slui"
             | "updater.apply"
@@ -410,6 +432,7 @@ fn dispatch(op: &str, params: &Value, log: &mut Logger) -> AppResult<Value> {
             to_value(license::install_key(&p.key, log)?)
         }
         "license.activate" => to_value(license::activate(log)?),
+        "license.hwid" => to_value(license::hwid_activate(log)?),
         "license.detail" => to_value(license::detail(log)?),
         "license.open_slui" => {
             license::open_slui(log)?;
@@ -422,9 +445,11 @@ fn dispatch(op: &str, params: &Value, log: &mut Logger) -> AppResult<Value> {
             #[serde(rename_all = "camelCase")]
             struct P {
                 zip_path: String,
+                #[serde(default)]
+                sha256: Option<String>,
             }
             let p: P = serde_json::from_value(params.clone()).map_err(bad_params)?;
-            to_value(updater::apply(&p.zip_path, log)?)
+            to_value(updater::apply_verified(&p.zip_path, p.sha256.as_deref(), log)?)
         }
 
         other => Err(AppError::new("err.invalid_request", format!("Unknown operation: {}", other))),

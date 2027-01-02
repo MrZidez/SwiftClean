@@ -90,9 +90,7 @@
 
     <button
       type="button"
-      class="pill admin"
-      class:on={helperStore.active}
-      class:busy={helperStore.starting}
+      class="pill admin {helperStore.active ? 'on' : ''} {helperStore.starting ? 'busy' : ''}"
       onclick={adminClick}
       title={adminTitle}
       aria-label={adminTitle}
@@ -113,8 +111,7 @@
 
     <button
       type="button"
-      class="icon-btn tb-console"
-      class:active={consoleOpen}
+      class="icon-btn tb-console {consoleOpen ? 'active' : ''}"
       onclick={onToggleConsole}
       title={i18n.t('titlebar.consoleTip')}
       aria-label={i18n.t('titlebar.consoleTip')}

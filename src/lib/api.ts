@@ -148,6 +148,7 @@ export const priv = {
   licenseStatus: () => api.priv<LicenseInfo>('license.status'),
   licenseInstallKey: (key: string) => api.priv<LicenseCommandResult>('license.install_key', { key }),
   licenseActivate: () => api.priv<LicenseCommandResult>('license.activate'),
+  licenseHwid: () => api.priv<LicenseCommandResult>('license.hwid'),
   licenseDetail: () => api.priv<LicenseCommandResult>('license.detail'),
   licenseOpenSlui: () => api.priv<Record<string, never>>('license.open_slui'),
 

@@ -78,7 +78,7 @@
     cursor: default;
     animation: fade 0.18s ease both;
   }
-  html[data-mode='light'] .backdrop {
+  :global(html[data-mode='light']) .backdrop {
     background: rgba(240, 244, 252, 0.6);
   }
   .modal {

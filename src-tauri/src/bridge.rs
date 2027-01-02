@@ -8,25 +8,30 @@
 use crate::logging;
 use crate::AppState;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use swiftclean_core::error::{AppError, AppResult};
 use swiftclean_core::paths;
 use swiftclean_core::types::{HelperStatus, LogEvent};
 use swiftclean_core::updater;
+use swiftclean_core::util;
 use swiftclean_core::win;
 use tauri::{AppHandle, Manager};
 
 #[derive(Default)]
 pub struct HelperManager {
-    session: Option<Session>,
+    session: Option<Arc<Session>>,
     counter: u64,
+    busy: bool,
 }
 
 struct Session {
     dir: PathBuf,
     pid: u32,
+    token: String,
     child: win::OwnedHandle,
 }
 
@@ -134,9 +139,14 @@ pub fn start(app: &AppHandle) -> AppResult<HelperStatus> {
     paths::ensure_dir(&dir)?;
     let helper_str = helper.to_string_lossy().to_string();
     let dir_str = dir.to_string_lossy().to_string();
-    let args = format!("--session \"{}\" --parent {}", dir_str, std::process::id());
+    let token = util::random_hex(32);
+    let args = format!("--session \"{}\" --parent {} --token \"{}\"", dir_str, std::process::id(), token);
 
-    logging::log_cmd(app, format!("\"{}\" {}", helper_str, args), Some("Request administrator privileges (UAC)".to_string()));
+    logging::log_cmd(
+        app,
+        format!("\"{}\" --session \"{}\" --parent {} --token ****", helper_str, dir_str, std::process::id()),
+        Some("Request administrator privileges (UAC)".to_string()),
+    );
 
     let child = match win::shell_execute_ex(Some("runas"), &helper_str, Some(&args), win::SW_HIDE) {
         Ok(h) => h,
@@ -183,7 +193,7 @@ pub fn start(app: &AppHandle) -> AppResult<HelperStatus> {
         return Err(AppError::new("err.helper_start_failed", reason));
     };
 
-    mgr.session = Some(Session { dir, pid, child });
+    mgr.session = Some(Arc::new(Session { dir, pid, token, child }));
     logging::simple(app, "app", "success", "log.helper.started", "Elevated helper session started", Some(format!("pid {}", pid)));
     Ok(HelperStatus { active: true, pid: Some(pid) })
 }
@@ -191,6 +201,7 @@ pub fn start(app: &AppHandle) -> AppResult<HelperStatus> {
 pub fn stop(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
+    mgr.busy = false;
     if let Some(s) = mgr.session.take() {
         let _ = fs::write(s.dir.join("shutdown.flag"), "1");
         let mut exited = false;
@@ -213,6 +224,7 @@ pub fn stop(app: &AppHandle) {
 pub fn shutdown(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
+    mgr.busy = false;
     if let Some(s) = mgr.session.take() {
         let _ = fs::write(s.dir.join("shutdown.flag"), "1");
         let mut exited = false;
@@ -242,7 +254,7 @@ fn timeout_for(op: &str) -> Duration {
 }
 
 struct EventReader {
-    offset: usize,
+    offset: u64,
     pending: Vec<u8>,
 }
 
@@ -251,13 +263,16 @@ impl EventReader {
         Self { offset: 0, pending: Vec::new() }
     }
 
-    /// Reads new bytes from the event file and processes complete lines.
-    /// Returns the final result once a `done` event is seen.
+    /// Reads only the new bytes appended to the event file and processes
+    /// complete lines. Returns the final result once a `done` event is seen.
     fn poll(&mut self, path: &Path, app: &AppHandle) -> Option<AppResult<serde_json::Value>> {
-        if let Ok(bytes) = fs::read(path) {
-            if bytes.len() > self.offset {
-                self.pending.extend_from_slice(&bytes[self.offset..]);
-                self.offset = bytes.len();
+        if let Ok(mut f) = fs::File::open(path) {
+            if f.seek(SeekFrom::Start(self.offset)).is_ok() {
+                let mut fresh = Vec::new();
+                if f.read_to_end(&mut fresh).is_ok() && !fresh.is_empty() {
+                    self.offset += fresh.len() as u64;
+                    self.pending.extend_from_slice(&fresh);
+                }
             }
         }
         while let Some(pos) = self.pending.iter().position(|b| *b == b'\n') {
@@ -296,74 +311,99 @@ impl EventReader {
 }
 
 /// Sends a whitelisted operation to the helper and waits for its result.
+/// The helper mutex is only held for short bookkeeping, never for the whole
+/// operation, so status queries and stopping stay responsive.
 pub fn priv_op(app: &AppHandle, op: &str, params: serde_json::Value) -> AppResult<serde_json::Value> {
     let state = app.state::<AppState>();
-    let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
-
-    if let Some(s) = &mgr.session {
-        if !s.alive() {
-            if let Some(old) = mgr.session.take() {
-                cleanup_session(&old.dir);
+    let (session, seq) = {
+        let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(s) = &mgr.session {
+            if !s.child.is_alive() {
+                if let Some(old) = mgr.session.take() {
+                    cleanup_session(&old.dir);
+                }
             }
         }
-    }
-    if mgr.session.is_none() {
-        return Err(AppError::code("err.no_helper"));
-    }
-
-    mgr.counter += 1;
-    let counter = mgr.counter;
-    let seq = format!("{:08}-{:06}", counter, paths::now_ms().rem_euclid(1_000_000));
-    let (req_path, events_path) = {
-        let s = mgr.session.as_ref().expect("session checked above");
-        (s.dir.join(format!("{}.req.json", seq)), s.dir.join(format!("{}.events.ndjson", seq)))
+        let Some(s) = mgr.session.clone() else {
+            return Err(AppError::code("err.no_helper"));
+        };
+        if mgr.busy {
+            return Err(AppError::code("err.helper_busy"));
+        }
+        mgr.busy = true;
+        mgr.counter += 1;
+        let counter = mgr.counter;
+        let seq = format!("{:08}-{:06}", counter, paths::now_ms().rem_euclid(1_000_000));
+        (s, seq)
     };
 
-    let _ = fs::remove_file(&events_path);
-    let request = serde_json::json!({ "op": op, "params": params });
-    let tmp = req_path.with_extension("tmp");
-    fs::write(&tmp, serde_json::to_vec(&request)?)?;
-    if let Err(e) = fs::rename(&tmp, &req_path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e.into());
-    }
+    let result: AppResult<serde_json::Value> = (|| {
+        let req_path = session.dir.join(format!("{}.req.json", seq));
+        let events_path = session.dir.join(format!("{}.events.ndjson", seq));
 
-    let timeout = timeout_for(op);
-    let started = Instant::now();
-    let mut reader = EventReader::new();
-
-    loop {
-        if let Some(res) = reader.poll(&events_path, app) {
-            let _ = fs::remove_file(&events_path);
-            let _ = fs::remove_file(&req_path);
-            return res;
+        let _ = fs::remove_file(&events_path);
+        let request = serde_json::json!({ "op": op, "params": params, "token": session.token });
+        let tmp = req_path.with_extension("tmp");
+        fs::write(&tmp, serde_json::to_vec(&request)?)?;
+        if let Err(e) = fs::rename(&tmp, &req_path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
         }
 
-        let alive = mgr.session.as_ref().map(|s| s.alive()).unwrap_or(false);
-        if !alive {
-            // One last read in case the helper wrote its result just before exiting.
+        let timeout = timeout_for(op);
+        let started = Instant::now();
+        let mut reader = EventReader::new();
+
+        loop {
             if let Some(res) = reader.poll(&events_path, app) {
                 let _ = fs::remove_file(&events_path);
+                let _ = fs::remove_file(&req_path);
                 return res;
             }
-            if let Some(old) = mgr.session.take() {
-                cleanup_session(&old.dir);
-            }
-            logging::simple(app, "app", "warn", "log.helper.exited", "The helper process exited unexpectedly", Some(op.to_string()));
-            return Err(AppError::code("err.helper_exited"));
-        }
 
-        if started.elapsed() >= timeout {
-            if let Some(old) = mgr.session.take() {
-                old.child.terminate();
-                let _ = old.child.wait(1000);
-                cleanup_session(&old.dir);
+            if !session.child.is_alive() {
+                // One last read in case the helper wrote its result just before exiting.
+                if let Some(res) = reader.poll(&events_path, app) {
+                    let _ = fs::remove_file(&events_path);
+                    let _ = fs::remove_file(&req_path);
+                    return res;
+                }
+                let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(old) = mgr.session.take() {
+                    cleanup_session(&old.dir);
+                }
+                logging::simple(app, "app", "warn", "log.helper.exited", "The helper process exited unexpectedly", Some(op.to_string()));
+                return Err(AppError::code("err.helper_exited"));
             }
-            logging::simple(app, "app", "error", "log.helper.timeout", "Operation timed out and the helper session was closed", Some(op.to_string()));
-            return Err(AppError::code("err.helper_timeout"));
+
+            if started.elapsed() >= timeout {
+                {
+                    let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
+                    if let Some(old) = mgr.session.take() {
+                        old.child.terminate();
+                        let _ = old.child.wait(1000);
+                        cleanup_session(&old.dir);
+                    }
+                }
+                logging::simple(app, "app", "error", "log.helper.timeout", "Operation timed out and the helper session was closed", Some(op.to_string()));
+                return Err(AppError::code("err.helper_timeout"));
+            }
+            thread::sleep(Duration::from_millis(20));
         }
-        thread::sleep(Duration::from_millis(20));
+    })();
+
+    {
+        let mut mgr = state.helper.lock().unwrap_or_else(|p| p.into_inner());
+        mgr.busy = false;
+        if let Some(s) = &mgr.session {
+            if !s.child.is_alive() {
+                if let Some(old) = mgr.session.take() {
+                    cleanup_session(&old.dir);
+                }
+            }
+        }
     }
+    result
 }
 
 #[allow(dead_code)]

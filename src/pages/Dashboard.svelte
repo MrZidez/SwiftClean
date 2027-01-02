@@ -203,7 +203,7 @@
                 <strong>{d.mount}</strong>
                 {#if d.label}<span class="muted ellipsis">{d.label}</span>{/if}
               </div>
-              <span class="badge" class:warn={pct >= 80} class:danger={pct >= 92}>{i18n.t('dashboard.diskUsed', { pct })}</span>
+              <span class="badge {pct >= 80 ? 'warn' : ''} {pct >= 92 ? 'danger' : ''}">{i18n.t('dashboard.diskUsed', { pct })}</span>
             </div>
             <div class="progress-bar"><span style="width: {pct}%"></span></div>
             <div class="disk-foot muted">{i18n.t('dashboard.diskFree', { free: formatBytes(d.freeBytes), total: formatBytes(d.totalBytes) })}</div>

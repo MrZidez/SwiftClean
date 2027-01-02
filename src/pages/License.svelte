@@ -27,14 +27,12 @@
       return;
     }
     loading = true;
-    try {
-      info = await helperStore.run(() => priv.licenseStatus());
+    const res = await helperStore.runPrivileged(() => priv.licenseStatus());
+    if (res) {
+      info = res;
       loaded = true;
-    } catch (e) {
-      helperStore.handleError(e);
-    } finally {
-      loading = false;
     }
+    loading = false;
   }
 
   onMount(() => {
@@ -129,12 +127,31 @@
     }
   }
 
-  async function openSlui() {
+  async function runHwid() {
+    if (working) return;
+    working = 'hwid';
     try {
-      await helperStore.run(() => priv.licenseOpenSlui());
+      const res = await helperStore.run(() => priv.licenseHwid());
+      output = res.output;
+      outputTitle = 'HWID';
+      if (res.ok) {
+        toastStore.ok(i18n.t('toast.hwidActivated'));
+        audio.sfx('success');
+      } else {
+        toastStore.error(res.output.includes('not supported') ? i18n.t('err.hwidUnsupported') : i18n.t('err.hwidFailed'));
+        audio.sfx('error');
+      }
+      info = await helperStore.run(() => priv.licenseStatus());
     } catch (e) {
       helperStore.handleError(e);
+      audio.sfx('error');
+    } finally {
+      working = null;
     }
+  }
+
+  async function openSlui() {
+    await helperStore.runPrivileged(() => priv.licenseOpenSlui());
   }
 
   async function copyOutput() {
@@ -245,6 +262,15 @@
             </button>
           </div>
           <p class="mute" style="font-size: 12px; margin: 10px 0 0">{i18n.t('license.detailDesc')}</p>
+        </section>
+
+        <section class="card">
+          <h2 class="section-title"><Icon name="shieldCheck" size={17} />{i18n.t('license.hwidTitle')}</h2>
+          <p class="section-sub" style="margin-bottom: 12px">{i18n.t('license.hwidDesc')}</p>
+          <button type="button" class="btn primary" onclick={() => void runHwid()} disabled={working !== null || !helperStore.active}>
+            {#if working === 'hwid'}<span class="spinner"></span>{:else}<Icon name="shieldCheck" size={15} />{/if}
+            {i18n.t('license.hwidBtn')}
+          </button>
         </section>
       </div>
     </div>
