@@ -13,7 +13,7 @@
 [![Frontend: Svelte 5](https://img.shields.io/badge/Svelte-5-FF3E00.svg)](https://svelte.dev)
 [![Languages](https://img.shields.io/badge/languages-10-8B5CF6.svg)](#languages)
 
-[Features](#features) · [Screenshots](#screenshots) · [Safety](#safety--transparency) · [Download](#download) · [Build from source](#build-from-source)
+[Features](#features) · [Screenshots](#screenshots) · [Safety](#safety--transparency) · [Download](#download) · [Donate](#donate) · [Build from source](#build-from-source)
 
 </div>
 
@@ -115,6 +115,26 @@ SwiftClean checks the GitHub Releases feed of `MrZidez/SwiftClean`. When a newer
 it downloads the `*_x64-portable.zip` asset, verifies its SHA-256 against the release's
 `SHA256SUMS.txt`, then asks the elevated helper to rename the running binaries to `*.old`, place the
 new files and restart the app. Leftover `*.old` files are removed on the next start.
+
+## Donate
+
+SwiftClean is free and open source. If you find it useful and want to support development,
+you can send a donation to one of the addresses below. Thank you.
+
+### USDT — BEP20 (BNB Smart Chain)
+
+```text
+<your-bep20-address>
+```
+
+### USDT — TRC20 (Tron)
+
+```text
+<your-trc20-address>
+```
+
+> Send only the matching asset and network to each address. Transactions on the wrong network
+> cannot be recovered.
 
 ## Languages
 
