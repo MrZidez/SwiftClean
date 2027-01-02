@@ -124,13 +124,25 @@ you can send a donation to one of the addresses below. Thank you.
 ### USDT — BEP20 (BNB Smart Chain)
 
 ```text
-<your-bep20-address>
+0x90ec80E37d844121f9ef35D6417cA1d2257681a8
 ```
 
 ### USDT — TRC20 (Tron)
 
 ```text
-<your-trc20-address>
+TKqsbdcH5J5tz8VigsKmP8GrzgoHkwafCb
+```
+
+### SOL (Solana)
+
+```text
+E3Rf4p56RR27s9LVCJ9iX7VmH5uDLjmw5uLJdDBkabP1
+```
+
+### TON (Gram)
+
+```text
+UQBI04LJnQ7zB54E0fvGco0MAWjdCOPK6NBpPy9KpsKOksPH
 ```
 
 > Send only the matching asset and network to each address. Transactions on the wrong network
